@@ -35,6 +35,26 @@
   .b-manual { background:#e9f7f6; color:#0f766e }
   .inline { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px }
   .inline input[type=datetime-local], .inline button { font-size:13px; padding:4px 8px }
+  /* Add to queue: steps; "Which project" only exists while Project is picked (CSS only, no JS under the CSP). */
+  .add { counter-reset:step }
+  .steps { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-end; margin-top:12px }
+  .step { display:flex; flex-direction:column; gap:6px }
+  .step .cap { display:flex; align-items:center; gap:6px; margin:0; padding:0; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em }
+  .step .num { display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; background:#eef1f5; color:var(--ink); font-size:11px }
+  .step .num::before { counter-increment:step; content:counter(step) } /* hidden steps don't count, so numbers stay 1-2-3 */
+  .step .hint { font-weight:400; text-transform:none; letter-spacing:0 }
+  .add .step-project { display:none }
+  .add:has(input[name=kind][value=project]:checked) .step-project { display:flex }
+  .step-project select { max-width:280px }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff }
+  .seg label { margin:0; padding:7px 14px; font-size:14px; color:var(--ink); cursor:pointer; border-left:1px solid var(--line) }
+  .seg label:first-child { border-left:0 }
+  .seg input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none }
+  .seg label:has(input:checked) { background:var(--blue); color:#fff }
+  .seg label:has(input:focus-visible) { outline:2px solid var(--blue); outline-offset:-3px }
+  .seg label:has(input:checked:focus-visible) { outline-color:#fff }
+  .add-actions { align-items:center; margin:16px 0 8px }
+  .add-actions .or { margin:0 4px }
 </style>
 </head>
 <body><main>
@@ -81,24 +101,38 @@
 
   <h2>Add to queue</h2>
   <div class="card">
-    <div class="muted small" style="margin-bottom:10px">Queue an extra post for any time. It doesn't replace the regular slots. “Generate with AI” takes 1–3 minutes; “Write it myself” adds an empty draft to fill in below.</div>
-    <form method="post" action="/posts/new" class="row">
+    <div class="muted small">An extra post on top of the regular schedule.</div>
+    <form method="post" action="/posts/new" class="add">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <select name="kind" aria-label="Post type">
-        <option value="project">Project post</option>
-        <option value="news">News post</option>
-        <option value="poll">Poll</option>
-      </select>
-      <select name="project" aria-label="Project (project posts only)" style="max-width:280px">
-        <option value="">Next project in rotation</option>
-        {{range .Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-      </select>
-      <input type="datetime-local" name="at" value="{{defaultAt}}" required aria-label="Post at ({{$.Cfg.Location}})">
-      <label class="check"><input type="checkbox" name="approve" value="1"> Approve now</label>
-      <button class="primary" name="mode" value="ai">Generate with AI</button>
-      <button name="mode" value="blank">Write it myself</button>
+      <div class="steps">
+        <div class="step">
+          <span class="cap" id="add-kind"><span class="num" aria-hidden="true"></span> What</span>
+          <div class="seg" role="radiogroup" aria-labelledby="add-kind">
+            <label><input type="radio" name="kind" value="project" checked> Project</label>
+            <label><input type="radio" name="kind" value="news"> News</label>
+            <label><input type="radio" name="kind" value="poll"> Poll</label>
+          </div>
+        </div>
+        <div class="step step-project">
+          <label class="cap" for="add-project"><span class="num" aria-hidden="true"></span> Which project</label>
+          <select id="add-project" name="project">
+            <option value="">Next in rotation</option>
+            {{range .Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </div>
+        <div class="step">
+          <label class="cap" for="add-at"><span class="num" aria-hidden="true"></span> When <span class="hint">{{$.Cfg.Location}}</span></label>
+          <input id="add-at" type="datetime-local" name="at" value="{{defaultAt}}" required>
+        </div>
+      </div>
+      <div class="actions add-actions">
+        <button class="primary" name="mode" value="ai">Generate with AI</button>
+        <label class="check small"><input type="checkbox" name="approve" value="1"> and approve it</label>
+        <span class="or muted small">or</span>
+        <button name="mode" value="blank">Write it myself</button>
+      </div>
+      <div class="muted small">AI takes 1–3 minutes. “Write it myself” adds an empty draft to the queue below for you to fill in and approve.</div>
     </form>
-    <div class="muted small" style="margin-top:6px">Times are {{$.Cfg.Location}}. The project list only applies to project posts. A blank draft always needs Approve.</div>
   </div>
 
   <h2>Queue</h2>

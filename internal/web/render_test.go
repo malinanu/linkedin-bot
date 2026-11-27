@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,16 @@ func TestTemplatesRender(t *testing.T) {
 	}
 	if strings.Contains(html, `action="/posts/5/reschedule"`) {
 		t.Error("published posts must not offer Reschedule")
+	}
+	// Add to queue: type as three radios (project picked), project picker in its own conditional step.
+	if n := strings.Count(html, `type="radio" name="kind"`); n != 3 {
+		t.Errorf("want 3 kind radios, got %d", n)
+	}
+	if !strings.Contains(html, `name="kind" value="project" checked`) || !strings.Contains(html, `class="step step-project"`) {
+		t.Error("Add to queue card: project radio not default or project step missing")
+	}
+	if out := os.Getenv("RENDER_OUT"); out != "" { // for eyeballing: RENDER_OUT=page.html go test ./internal/web/
+		_ = os.WriteFile(out, buf.Bytes(), 0o644)
 	}
 
 	for _, p := range posts {
