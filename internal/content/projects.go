@@ -1,0 +1,49 @@
+package content
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// Project is one portfolio entry from projects.json.
+type Project struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Tagline        string   `json:"tagline"`
+	Status         string   `json:"status"`
+	Ongoing        bool     `json:"ongoing"`
+	AssociatedWith string   `json:"associated_with,omitempty"`
+	Link           string   `json:"link,omitempty"`
+	Image          string   `json:"image"`
+	ImageAlt       string   `json:"image_alt,omitempty"`
+	Description    string   `json:"description"`
+	Skills         []string `json:"skills"`
+	Enabled        *bool    `json:"enabled,omitempty"` // set false to keep a project out of rotation
+}
+
+func (p Project) IsEnabled() bool { return p.Enabled == nil || *p.Enabled }
+
+// LoadProjects reads projects in posting order.
+func LoadProjects(path string) ([]Project, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var ps []Project
+	if err := json.Unmarshal(data, &ps); err != nil {
+		return nil, fmt.Errorf("projects: %s: %w", path, err)
+	}
+	seen := map[string]bool{}
+	for i, p := range ps {
+		if strings.TrimSpace(p.ID) == "" || strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Description) == "" {
+			return nil, fmt.Errorf("projects: entry %d needs id, name and description", i)
+		}
+		if seen[p.ID] {
+			return nil, fmt.Errorf("projects: duplicate id %q", p.ID)
+		}
+		seen[p.ID] = true
+	}
+	return ps, nil
+}

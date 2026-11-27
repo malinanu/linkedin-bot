@@ -1,0 +1,31 @@
+# Local override: builds the image from source and runs its own Postgres.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env up --build
+# Needs DB_PASSWORD in .env (DATABASE_URL is overridden to point at the local db service).
+services:
+  bot:
+    build: .
+    image: linkedin-bot:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://linkedin_bot:${DB_PASSWORD}@db:5432/linkedin_bot?sslmode=disable
+      DRY_RUN: "true"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: linkedin_bot
+      POSTGRES_USER: linkedin_bot
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linkedin_bot -d linkedin_bot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:

@@ -1,0 +1,55 @@
+# Production stack. CI (.github/workflows/deploy.yml) copies this file + a generated .env to
+# DEPLOY_PATH on the VPS and runs `docker compose pull && up -d`; Portainer shows it as the
+# "linkedin-bot" stack. Secrets come from the GitHub Environment "production", never from this file.
+# Local full stack (own Postgres, local build): docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+name: linkedin-bot
+
+services:
+  bot:
+    image: ghcr.io/malinanu/linkedin-bot:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL}
+      DATABASE_URL: ${DATABASE_URL}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET}
+      LINKEDIN_API_VERSION: ${LINKEDIN_API_VERSION:-202609}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.7-flash}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
+      TIMEZONE: ${TIMEZONE:-Asia/Colombo}
+      MODE: ${MODE:-review}
+      DRY_RUN: ${DRY_RUN:-false}
+      PROJECT_TIMES: ${PROJECT_TIMES:-08:40,18:10}
+      NEWS_TIMES: ${NEWS_TIMES:-12:35}
+      POLL_DAYS: ${POLL_DAYS:-TUE,FRI}
+      POLL_TIMES: ${POLL_TIMES:-15:20}
+      POLL_DURATION: ${POLL_DURATION:-THREE_DAYS}
+      DRAFT_LEAD: ${DRAFT_LEAD:-3h}
+      REVIEW_GRACE: ${REVIEW_GRACE:-2h}
+      REPEAT_PROJECTS: ${REPEAT_PROJECTS:-false}
+      NEWS_FEEDS: ${NEWS_FEEDS:-}
+      DEFAULT_HASHTAGS: ${DEFAULT_HASHTAGS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      ALERT_FROM: ${ALERT_FROM:-}
+      ALERT_TO: ${ALERT_TO:-}
+    # Lets the container reach a Postgres running on the VPS host as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Only CloudPanel's reverse proxy on this host can reach the admin page.
+    ports:
+      - "127.0.0.1:${BOT_PORT:-8095}:8080"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

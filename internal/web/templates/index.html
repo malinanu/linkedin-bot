@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkedIn bot · 3logiq</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#14171f; --muted:#626b7f; --line:#e3e6ec; --blue:#0a66c2; --green:#1f883d; --amber:#b45309; --red:#c62828; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink) }
+  main { max-width:980px; margin:0 auto; padding:24px 16px 64px }
+  h1 { font-size:22px; margin:0 0 4px } h2 { font-size:17px; margin:32px 0 12px }
+  .muted { color:var(--muted) } .small { font-size:13px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:12px }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .grow { flex:1 }
+  .badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:#eef1f5; color:var(--muted); text-transform:uppercase; letter-spacing:.03em }
+  .b-project { background:#e8f0fb; color:var(--blue) } .b-news { background:#fdf1e3; color:var(--amber) } .b-poll { background:#efe9fb; color:#6d28d9 }
+  .s-draft { background:#fff7e0; color:var(--amber) } .s-approved { background:#e6f4ea; color:var(--green) } .s-failed { background:#fde8e8; color:var(--red) }
+  .s-published { background:#e6f4ea; color:var(--green) } .s-skipped, .s-expired { background:#eef1f5; color:var(--muted) }
+  textarea, input[type=text] { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff }
+  textarea { min-height:190px; resize:vertical }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px }
+  button, .btn { font:inherit; font-size:14px; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-block }
+  .primary { background:var(--blue); border-color:var(--blue); color:#fff } .danger { color:var(--red) }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px } .actions form { margin:0 }
+  .flash { padding:10px 14px; border-radius:8px; margin:12px 0 } .ok { background:#e6f4ea } .err { background:#fde8e8 }
+  img.preview { max-width:100%; border-radius:8px; border:1px solid var(--line); margin-top:10px }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden }
+  td, th { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top }
+  th { font-size:12px; color:var(--muted); text-transform:uppercase }
+  .warn { color:var(--amber); font-weight:600 }
+</style>
+</head>
+<body><main>
+  <h1>LinkedIn bot</h1>
+  <div class="muted small">Writer: <strong>{{.Model}}</strong> · Mode: <strong>{{.Cfg.Mode}}</strong>{{if .Cfg.DryRun}} · <span class="warn">DRY RUN (nothing is posted)</span>{{end}} · {{.Cfg.Location}} · {{range $i, $s := .Schedule}}{{if $i}} · {{end}}{{$s}}{{end}}</div>
+
+  {{with .Flash}}<div class="flash ok">{{.}}</div>{{end}}
+  {{with .Error}}<div class="flash err">{{.}}</div>{{end}}
+
+  <h2>LinkedIn account</h2>
+  <div class="card row">
+    <div class="grow">
+      {{if .Account}}
+        Connected as <strong>{{.Account.DisplayName}}</strong>.
+        {{$d := daysLeft .Account.ExpiresAt}}
+        {{if lt $d 0}}<span class="warn">Token expired, reconnect to keep posting.</span>
+        {{else if lt $d 8}}<span class="warn">Token expires in {{$d}} day(s).</span>
+        {{else}}<span class="muted">Token valid for {{$d}} more days (LinkedIn allows 60; you'll get an email a week before).</span>{{end}}
+      {{else}}
+        <span class="warn">Not connected.</span> <span class="muted">Connect once; the bot posts as you through LinkedIn's official API.</span>
+      {{end}}
+      <div class="muted small">Projects left in rotation: {{.Remaining}} of {{.Total}}{{if not .Cfg.RepeatProjects}} (set REPEAT_PROJECTS=true to cycle again){{end}}</div>
+    </div>
+    <a class="btn primary" href="/connect">{{if .Account}}Reconnect{{else}}Connect LinkedIn{{end}}</a>
+    <form method="post" action="/tick"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Check schedule now</button></form>
+  </div>
+
+  <h2>Test the writer</h2>
+  <div class="card">
+    <div class="muted small" style="margin-bottom:10px">Writes a sample post with the live model. Nothing is saved or posted.</div>
+    <div class="row">
+      <form method="post" action="/preview" class="row grow">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="project">
+        <select name="project" style="font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;max-width:340px">
+          <option value="">Next project in rotation</option>
+          {{range .Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+        <button>Preview project post</button>
+      </form>
+      <form method="post" action="/preview"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="news"><button>Preview news post</button></form>
+      <form method="post" action="/preview"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="poll"><button>Preview poll</button></form>
+    </div>
+  </div>
+
+  <h2>Queue</h2>
+  {{if not .Queue}}<div class="card muted">Nothing queued. Drafts appear {{.Cfg.DraftLead}} before each slot.</div>{{end}}
+  {{range .Queue}}
+  <div class="card">
+    <div class="row">
+      <span class="badge b-{{.Kind}}">{{.Kind}}</span>
+      <span class="badge s-{{.Status}}">{{.Status}}</span>
+      <strong>{{local .ScheduledAt}}</strong>
+      {{if .ProjectID}}<span class="muted small">{{.ProjectID}}</span>{{end}}
+    </div>
+    {{with .Note}}<div class="small muted" style="margin-top:6px">{{.}}</div>{{end}}
+    <form method="post" action="/posts/{{.ID}}/save">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label>Post text</label>
+      <textarea name="body" {{if not (editable .Status)}}readonly{{end}}>{{.Body}}</textarea>
+      <label>Hashtags (comma separated)</label>
+      <input type="text" name="hashtags" value="{{join .Hashtags ", "}}">
+      {{if isPoll .Kind}}
+        <label>Poll question (max 140)</label>
+        <input type="text" name="poll_question" value="{{.PollQuestion}}" maxlength="140">
+        <label>Options, one per line (2–4, max 30 characters each) · runs {{lower .PollDuration}}</label>
+        <textarea name="poll_options" style="min-height:90px">{{join .PollOptions "\n"}}</textarea>
+      {{end}}
+      {{if isNews .Kind}}<div class="small" style="margin-top:8px">Link card: <a href="{{.ArticleURL}}" rel="noreferrer" target="_blank">{{.ArticleTitle}}</a><br><span class="muted">{{.ArticleDesc}}</span></div>{{end}}
+      {{if isProject .Kind}}{{if .ArticleURL}}<div class="small muted" style="margin-top:8px">Adds “Live: {{.ArticleURL}}” after the text.</div>{{end}}{{end}}
+      {{if .ImageFile}}<img class="preview" src="/images/{{.ImageFile}}" alt="{{.ImageAlt}}">{{end}}
+      <div class="actions"><button>Save edits</button></div>
+    </form>
+    <div class="actions">
+      {{if or (eq .Status "draft") (eq .Status "failed")}}<form method="post" action="/posts/{{.ID}}/approve"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="primary">Approve</button></form>{{end}}
+      {{if eq .Status "approved"}}<form method="post" action="/posts/{{.ID}}/unapprove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Back to draft</button></form>{{end}}
+      <form method="post" action="/posts/{{.ID}}/publish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Post now</button></form>
+      <form method="post" action="/posts/{{.ID}}/regenerate"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Rewrite</button></form>
+      <form method="post" action="/posts/{{.ID}}/skip"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger">Skip</button></form>
+    </div>
+  </div>
+  {{end}}
+
+  <h2>History</h2>
+  {{if not .History}}<div class="card muted">Nothing posted yet.</div>{{else}}
+  <table>
+    <tr><th>When</th><th>Type</th><th>Status</th><th>Post</th></tr>
+    {{range .History}}
+    <tr>
+      <td>{{local .ScheduledAt}}</td>
+      <td><span class="badge b-{{.Kind}}">{{.Kind}}</span></td>
+      <td><span class="badge s-{{.Status}}">{{.Status}}</span></td>
+      <td>{{if .LinkedInURN}}{{if ne .LinkedInURN "dry-run"}}<a href="{{postURL .LinkedInURN}}" target="_blank" rel="noreferrer">View on LinkedIn</a> · {{end}}{{end}}<span class="muted small">{{if isPoll .Kind}}{{.PollQuestion}}{{else}}{{printf "%.110s" .Body}}…{{end}}{{with .Note}} ({{.}}){{end}}</span></td>
+    </tr>
+    {{end}}
+  </table>
+  {{end}}
+</main></body>
+</html>

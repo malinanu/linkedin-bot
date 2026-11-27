@@ -1,0 +1,6 @@
+.env
+/linkedin-bot
+
+# Local-only notes (personal/project details, not for the public repo)
+HANDOVER.md
+CLAUDE.md

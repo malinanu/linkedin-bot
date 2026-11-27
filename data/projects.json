@@ -1,0 +1,325 @@
+[
+  {
+    "id": "trunc",
+    "name": "Trunc — Link Management & Analytics SaaS",
+    "tagline": "Short links, dynamic QR, vCards and real-time click analytics",
+    "status": "Live · ongoing",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "https://trunc.site",
+    "image": "01-trunc.jpg",
+    "image_alt": "Trunc: Short links, dynamic QR, vCards and real-time click analytics",
+    "description": "Trunc is a link management platform I designed, built and run end to end as a solo founder. It turns long URLs into branded short links, generates dynamic QR codes and digital vCards/bio pages, and shows real-time telemetry on every click: location, device and referrer.\n\nWhat I built:\n• Go (Gin) API with PostgreSQL and Redis, Next.js front end\n• Custom domains, password-protected and expiring links, UTM tagging\n• Malware screening of destination URLs (VirusTotal)\n• Subscription billing through Polar.sh\n• Content and SEO programme, including Google Search Console indexing work\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL\n\nSecurity: I ran a full black-box security audit against the platform (14 findings, including SSRF via internal-IP redirects and missing HSTS/CSP headers) and used it to drive the hardening roadmap.",
+    "skills": [
+      "Go (Programming Language)",
+      "Next.js",
+      "PostgreSQL",
+      "Redis",
+      "Application Security"
+    ]
+  },
+  {
+    "id": "frostvale",
+    "name": "Frostvale — Open-World Christmas Web Game",
+    "tagline": "Explore a snowy village and win six festive mini-games, right in the browser",
+    "status": "Live · playable",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "https://openworldchrismasgame.3logiq.com/",
+    "image": "09-frostvale.jpg",
+    "image_alt": "Frostvale: Explore a snowy village and win six festive mini-games, right in the browser",
+    "description": "Frostvale is a 3D open-world Christmas game that runs in the browser. Players explore a snowy village to find six festive challenges, win the golden ornaments and light the Great Tree before Christmas Eve.\n\nWhat I built:\n• three.js open world with third-person movement, sprinting, jumping and snowball throwing\n• Six mini-games hidden around the village, with a 3-star rating each (18 stars)\n• Player accounts with offline play, a collectible passport, leaderboards and an in-game map\n• Stylised world built from KayKit asset packs and VFX\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL\n\nPlay it: openworldchrismasgame.3logiq.com",
+    "skills": [
+      "Three.js",
+      "Game Development",
+      "WebGL",
+      "JavaScript",
+      "3D Graphics"
+    ]
+  },
+  {
+    "id": "yathra",
+    "name": "Yathra — Semantic Video Discovery for Sri Lanka",
+    "tagline": "Find places in Sri Lanka through short social videos, searched by meaning",
+    "status": "In development",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "02-yathra.jpg",
+    "image_alt": "Yathra: Find places in Sri Lanka through short social videos, searched by meaning",
+    "description": "Yathra is a social video discovery platform that helps tourists explore Sri Lanka through short videos, searched by meaning rather than keywords. Ask for \"quiet beaches near Galle at sunset\" and it surfaces the right clips on a map.\n\nWhat I'm building:\n• Multilingual semantic search with BGE-M3 embeddings stored in PostgreSQL pgvector\n• Gemini Flash-Lite for content understanding and tagging\n• Self-hosted vector maps with MapLibre and Protomaps\n• Background processing pipeline on River (Go job queue)\n• Full product documentation set written before build (9-part spec)\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Go (Programming Language)",
+      "pgvector",
+      "Semantic Search",
+      "MapLibre",
+      "Large Language Models (LLM)"
+    ]
+  },
+  {
+    "id": "sunquick",
+    "name": "Sunquick Virtual Nade Gura — AR Spiritual Tour Guide",
+    "tagline": "A virtual guide for the Sri Pada pilgrimage, in AR on your phone",
+    "status": "Shipped · Ogilvy",
+    "ongoing": false,
+    "associated_with": "Ogilvy",
+    "link": "",
+    "image": "13-sunquick.jpg",
+    "image_alt": "Sunquick Virtual Nade Gura: A virtual guide for the Sri Pada pilgrimage, in AR on your phone",
+    "description": "Virtual Nade Gura is an AR spiritual tour guide for Sunquick: a virtual \"nade gura\" (the traditional pilgrim guide) who accompanies people through the Sri Pada (Adam's Peak) pilgrimage on their phones. Built with Ogilvy's digital/innovation team.\n\nMy role:\n• Built the AR experience and guide character interactions",
+    "skills": [
+      "Augmented Reality (AR)",
+      "WebAR",
+      "3D",
+      "JavaScript",
+      "Digital Campaigns"
+    ]
+  },
+  {
+    "id": "astrospin",
+    "name": "AstroSpin — Orbital Arcade Game",
+    "tagline": "360° orbital arcade survival for HTML5 and YouTube Playables",
+    "status": "Shipped",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "10-astrospin.jpg",
+    "image_alt": "AstroSpin: 360° orbital arcade survival for HTML5 and YouTube Playables",
+    "description": "AstroSpin is a fast-paced 360° orbital arcade survival game built for HTML5 and YouTube Playables. The player runs around a planet, dodging and smashing incoming threats as waves get harder.\n\nWhat I built:\n• Orbital movement and physics around a rotating planet\n• Wave-based difficulty, scoring, and boost and shield power-ups\n• Lightweight HTML5 build that meets YouTube Playables requirements",
+    "skills": [
+      "HTML5",
+      "Game Development",
+      "JavaScript",
+      "Game Design",
+      "YouTube Playables"
+    ]
+  },
+  {
+    "id": "sapmaya",
+    "name": "Sapmaya — Real-Time Multi-Hazard Early Warning",
+    "tagline": "Location-aware hazard alerts for Sri Lanka, by SMS and push",
+    "status": "In development",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "03-sapmaya.jpg",
+    "image_alt": "Sapmaya: Location-aware hazard alerts for Sri Lanka, by SMS and push",
+    "description": "Sapmaya is a real-time early-warning system for natural hazards in Sri Lanka. It matches hazard areas against people's locations and pushes alerts through the channels they actually use: SMS and browser push.\n\nWhat I'm building:\n• Go back end with PostGIS for geospatial matching of hazard zones to users\n• Next.js web app for subscriptions and the live hazard map\n• SMS delivery through Text.lk so alerts reach people without data\n• Web Push notifications for instant browser alerts\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Go (Programming Language)",
+      "PostGIS",
+      "Next.js",
+      "Geospatial Data",
+      "Web Push"
+    ]
+  },
+  {
+    "id": "milo",
+    "name": "MILO Cycling Challenge — Branded AR Game",
+    "tagline": "A cycling challenge game and AR experience for MILO",
+    "status": "Shipped · Ogilvy",
+    "ongoing": false,
+    "associated_with": "Ogilvy",
+    "link": "",
+    "image": "12-milo.jpg",
+    "image_alt": "MILO Cycling Challenge: A cycling challenge game and AR experience for MILO",
+    "description": "The Cycling Challenge, a branded bicycle game and AR experience for MILO, developed with Ogilvy's digital/innovation team.\n\nMy role:\n• Built the game and AR experience",
+    "skills": [
+      "Augmented Reality (AR)",
+      "WebAR",
+      "Game Development",
+      "JavaScript",
+      "Digital Campaigns"
+    ]
+  },
+  {
+    "id": "happywedding",
+    "name": "HappyWedding — Wedding Photo SaaS",
+    "tagline": "Themed event photo galleries with per-event pricing",
+    "status": "In development",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "05-happywedding.jpg",
+    "image_alt": "HappyWedding: Themed event photo galleries with per-event pricing",
+    "description": "HappyWedding is a wedding photo SaaS: each wedding gets its own themed photo site, priced per event rather than by subscription.\n\nWhat I'm building:\n• Next.js 15 app with multiple selectable themes\n• GrapesJS-based editor so each event page can be customised visually\n• Claude API (Haiku) for AI features\n• Photo storage on Cloudflare R2\n• Per-event checkout through Polar.sh\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Next.js",
+      "GrapesJS",
+      "Cloudflare R2",
+      "Claude API",
+      "SaaS Development"
+    ]
+  },
+  {
+    "id": "christmas-runner",
+    "name": "Christmas Endless Runner — Mobile Web Game",
+    "tagline": "Swipe, jump and slide through a snowy course in the browser",
+    "status": "Shipped",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "11-christmas-runner.jpg",
+    "image_alt": "Christmas Endless Runner: Swipe, jump and slide through a snowy course in the browser",
+    "description": "A mobile-first Christmas endless runner that plays in the browser. Players swipe to switch lanes, jump and slide past obstacles, and collect peanuts as speed and difficulty rise.\n\nWhat I built:\n• Swipe controls designed for phones\n• Endless track with obstacles, collectibles and a rising difficulty curve\n• Scoring and game loop that runs in any mobile browser, no install\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Game Development",
+      "WebGL",
+      "JavaScript",
+      "Mobile Web",
+      "Game Design"
+    ]
+  },
+  {
+    "id": "little-trunk-town",
+    "name": "Little Trunk Town — AI-Made Kids Cartoon Channel",
+    "tagline": "An animated kids channel for a worldwide audience, built with AI video tools",
+    "status": "Live · new video every 2nd day",
+    "ongoing": true,
+    "associated_with": "",
+    "link": "",
+    "image": "07-little-trunk-town.jpg",
+    "image_alt": "Little Trunk Town: An animated kids channel for a worldwide audience, built with AI video tools",
+    "description": "Little Trunk Town is a children's cartoon channel I created and run on YouTube and Facebook, aimed at a worldwide audience. A new episode goes out every second day.\n\nHow it's made:\n• Characters and scenes generated with AI image and video tools (Google Flow and Muse)\n• A repeatable script-to-scene pipeline so episodes stay consistent",
+    "skills": [
+      "Generative AI",
+      "AI Video Production",
+      "Content Creation",
+      "YouTube",
+      "Prompt Engineering"
+    ]
+  },
+  {
+    "id": "karaoke-webar",
+    "name": "Karaoke WebAR Filter",
+    "tagline": "Sing along with an AR filter and download your performance, no app needed",
+    "status": "Shipped · Ogilvy",
+    "ongoing": false,
+    "associated_with": "Ogilvy",
+    "link": "",
+    "image": "14-karaoke-webar.jpg",
+    "image_alt": "Karaoke WebAR Filter: Sing along with an AR filter and download your performance, no app needed",
+    "description": "A browser-based karaoke AR filter built at Ogilvy: users open a link, sing along with on-screen effects over their camera feed, and save the recording to share, with no app install.\n\nWhat I built:\n• Camera access with getUserMedia and real-time effects rendered on canvas\n• In-browser recording of video and audio with MediaRecorder, then download/share\n• Cross-device testing across mobile browsers",
+    "skills": [
+      "WebAR",
+      "JavaScript",
+      "Web APIs",
+      "Canvas API",
+      "Augmented Reality (AR)"
+    ]
+  },
+  {
+    "id": "gemstockkeep",
+    "name": "GemStockKeep — Gem Custody Tracking",
+    "tagline": "Track where every gemstone is and who holds it",
+    "status": "Deployed",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "15-gemstockkeep.jpg",
+    "image_alt": "GemStockKeep: Track where every gemstone is and who holds it",
+    "description": "GemStockKeep is a custody-tracking app for the gem trade: it records which stones are in stock, who has them, and when they changed hands, so dealers always know where their inventory is.\n\nWhat I built:\n• Next.js App Router application on MySQL\n• OTP sign-in through Text.lk SMS\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Next.js",
+      "MySQL",
+      "Inventory Management",
+      "SMS OTP",
+      "Full-Stack Development"
+    ]
+  },
+  {
+    "id": "shorts-studio",
+    "name": "Cons Decoded & Think Doodle — AI Short-Video Channels",
+    "tagline": "Historical cons explained for today's scams, plus doodle explainers",
+    "status": "Ongoing",
+    "ongoing": true,
+    "associated_with": "",
+    "link": "",
+    "image": "08-shorts-studio.jpg",
+    "image_alt": "Cons Decoded & Think Doodle: Historical cons explained for today's scams, plus doodle explainers",
+    "description": "Two short-form channels and the production pipeline behind them.\n\n• Cons Decoded: historical cons retold to explain modern scams, starting with Victor Lustig selling the Eiffel Tower. Photorealistic 9:16 shorts for YouTube, Facebook, Instagram and TikTok.\n• Think Doodle: stick-figure doodle explainers on YouTube.\n\nPipeline I built: scripted scene-by-scene prompts with reusable character and location references for Google Flow, ElevenLabs voiceover, and a local audio system for voice generation and transcription.",
+    "skills": [
+      "Generative AI",
+      "Prompt Engineering",
+      "Video Production",
+      "ElevenLabs",
+      "Content Strategy"
+    ]
+  },
+  {
+    "id": "car-marketplace",
+    "name": "Car Marketplace for Sri Lanka",
+    "tagline": "Find the right vehicle with full-text, fuzzy and semantic search",
+    "status": "Built",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "16-car-marketplace.jpg",
+    "image_alt": "Car Marketplace for Sri Lanka: Find the right vehicle with full-text, fuzzy and semantic search",
+    "description": "A vehicle marketplace for Sri Lanka built around search quality: buyers can type the way they talk, misspell model names, or describe what they want, and still find the right cars.\n\nWhat I built:\n• Layered search in PostgreSQL: full-text, fuzzy matching with pg_trgm, and semantic/vector search with pgvector\n• Listing, browsing and filtering flows for buyers and sellers\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "PostgreSQL",
+      "pgvector",
+      "Semantic Search",
+      "Full-Text Search",
+      "Full-Stack Development"
+    ]
+  },
+  {
+    "id": "spotto",
+    "name": "Spotto — Travel App",
+    "tagline": "A travel companion app, built and tested solo",
+    "status": "In development",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "04-spotto.jpg",
+    "image_alt": "Spotto: A travel companion app, built and tested solo",
+    "description": "Spotto is a travel app I'm building on my own, covering product, development and testing. It is self-hosted on my Oracle Cloud VPS (Docker containers managed in Portainer, CloudPanel for sites, domains and SSL), uses Google Cloud services, and is currently pre-launch.",
+    "skills": [
+      "Google Cloud Platform (GCP)",
+      "Mobile Application Development",
+      "Product Development",
+      "Software Testing",
+      "Full-Stack Development"
+    ]
+  },
+  {
+    "id": "nz-games",
+    "name": "Christmas Mobile Games for a Confectionery Brand (New Zealand)",
+    "tagline": "Two three.js games for a seasonal brand campaign, one of them educational",
+    "status": "In development",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "06-nz-games.jpg",
+    "image_alt": "Christmas Mobile Games for a Confectionery Brand (New Zealand): Two three.js games for a seasonal brand campaign, one of them educational",
+    "description": "Two mobile-first Christmas web games for a confectionery brand's New Zealand campaign, built for all ages, with one game designed to be educational.\n\nWhat I'm doing:\n• Game concepts that go beyond a stock endless runner or quiz\n• three.js builds tuned for mobile browsers\n• Multiplayer-ready design\n• Integrating the brand's 3D assets into the games\n• Self-hosted on my Oracle Cloud VPS: Docker containers managed in Portainer, with CloudPanel handling sites, domains and SSL",
+    "skills": [
+      "Three.js",
+      "Game Development",
+      "WebGL",
+      "Mobile Web",
+      "JavaScript"
+    ]
+  },
+  {
+    "id": "film-microsite",
+    "name": "Film Title-Reveal Invitation Microsite",
+    "tagline": "A cinematic invitation site for a Sri Lankan feature film's title reveal",
+    "status": "Live",
+    "ongoing": false,
+    "associated_with": "3logiq",
+    "link": "",
+    "image": "17-film-microsite.jpg",
+    "image_alt": "Film Title-Reveal Invitation Microsite: A cinematic invitation site for a Sri Lankan feature film's title reveal",
+    "description": "An invitation microsite for a Sri Lankan feature film's title reveal and muhurath ceremony, giving guests the event details in a cinematic, mobile-first page.\n\nWhat I built:\n• Responsive invitation site designed around the film's look\n• CI/CD pipeline from GitHub to my Oracle Cloud VPS\n• Hosted with Docker containers managed in Portainer, with CloudPanel handling the site, domain and SSL",
+    "skills": [
+      "Web Development",
+      "CI/CD",
+      "CloudPanel",
+      "Responsive Design",
+      "UI Design"
+    ]
+  }
+]

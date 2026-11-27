@@ -1,0 +1,185 @@
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: bot
+          POSTGRES_PASSWORD: bot
+          POSTGRES_DB: bot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bot -d bot_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://bot:bot@localhost:5432/bot_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: deploy-production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Environment variables are not visible to a job-level `if`, so gate here.
+      - name: Check deploy target
+        id: gate
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/linkedin-bot' }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ]; then
+            echo "::notice::VPS_HOST / VPS_USER not set in the production environment; image built, deploy skipped."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          { echo "VPS_HOST=$VPS_HOST"; echo "VPS_USER=$VPS_USER"; echo "VPS_PORT=$VPS_PORT"; echo "DEPLOY_PATH=$DEPLOY_PATH"; } >> "$GITHUB_ENV"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        if: steps.gate.outputs.go == 'true'
+
+      - name: Set up SSH
+        if: steps.gate.outputs.go == 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          test -n "$VPS_KNOWN_HOSTS" || { echo "::error::Set the VPS_KNOWN_HOSTS variable (ssh-keyscan -t ed25519 \$VPS_HOST)"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $VPS_PORT
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Render stack .env
+        if: steps.gate.outputs.go == 'true'
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.tag }}
+          # secrets
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          # variables
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+          BOT_PORT: ${{ vars.BOT_PORT }}
+          ADMIN_USER: ${{ vars.ADMIN_USER }}
+          LINKEDIN_CLIENT_ID: ${{ vars.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_API_VERSION: ${{ vars.LINKEDIN_API_VERSION }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          MODE: ${{ vars.MODE }}
+          DRY_RUN: ${{ vars.DRY_RUN || 'true' }}
+          TIMEZONE: ${{ vars.TIMEZONE }}
+          PROJECT_TIMES: ${{ vars.PROJECT_TIMES }}
+          NEWS_TIMES: ${{ vars.NEWS_TIMES }}
+          POLL_DAYS: ${{ vars.POLL_DAYS }}
+          POLL_TIMES: ${{ vars.POLL_TIMES }}
+          POLL_DURATION: ${{ vars.POLL_DURATION }}
+          DRAFT_LEAD: ${{ vars.DRAFT_LEAD }}
+          REVIEW_GRACE: ${{ vars.REVIEW_GRACE }}
+          REPEAT_PROJECTS: ${{ vars.REPEAT_PROJECTS }}
+          NEWS_FEEDS: ${{ vars.NEWS_FEEDS }}
+          DEFAULT_HASHTAGS: ${{ vars.DEFAULT_HASHTAGS }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ vars.SMTP_USER }}
+          ALERT_FROM: ${{ vars.ALERT_FROM }}
+          ALERT_TO: ${{ vars.ALERT_TO }}
+        run: |
+          umask 077
+          : > stack.env
+          for k in IMAGE_TAG DATABASE_URL ADMIN_PASSWORD TOKEN_ENCRYPTION_KEY LINKEDIN_CLIENT_SECRET \
+                   GEMINI_API_KEY ANTHROPIC_API_KEY SMTP_PASS APP_BASE_URL BOT_PORT ADMIN_USER \
+                   LINKEDIN_CLIENT_ID LINKEDIN_API_VERSION LLM_PROVIDER GEMINI_MODEL ANTHROPIC_MODEL \
+                   MODE DRY_RUN TIMEZONE PROJECT_TIMES NEWS_TIMES POLL_DAYS POLL_TIMES POLL_DURATION \
+                   DRAFT_LEAD REVIEW_GRACE REPEAT_PROJECTS NEWS_FEEDS DEFAULT_HASHTAGS \
+                   SMTP_HOST SMTP_PORT SMTP_USER ALERT_FROM ALERT_TO; do
+            v="${!k}"
+            [ -n "$v" ] && printf '%s=%s\n' "$k" "$v" >> stack.env
+          done
+          for k in DATABASE_URL ADMIN_PASSWORD TOKEN_ENCRYPTION_KEY LINKEDIN_CLIENT_ID LINKEDIN_CLIENT_SECRET APP_BASE_URL; do
+            grep -q "^$k=" stack.env || { echo "::error::$k is not set in the production environment"; exit 1; }
+          done
+
+      - name: Deploy over SSH
+        if: steps.gate.outputs.go == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ssh vps "mkdir -p '$DEPLOY_PATH' && umask 077 && cat > '$DEPLOY_PATH/.env'" < stack.env
+          ssh vps "cat > '$DEPLOY_PATH/docker-compose.yml'" < docker-compose.yml
+          ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" <<< "$GHCR_TOKEN"
+          ssh vps "cd '$DEPLOY_PATH' && docker compose pull && docker compose up -d --remove-orphans; rc=\$?; docker logout ghcr.io >/dev/null; exit \$rc"
+          ssh vps "cd '$DEPLOY_PATH' && sleep 5 && docker compose ps && docker compose logs --tail 30 bot"
+
+      - name: Clean up
+        if: always()
+        run: rm -f stack.env ~/.ssh/id_ed25519
