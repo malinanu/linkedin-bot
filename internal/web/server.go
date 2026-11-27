@@ -52,6 +52,8 @@ func (s *Server) Handler() http.Handler {
 		"isProject": func(k store.Kind) bool { return k == store.KindProject },
 		"isNews":    func(k store.Kind) bool { return k == store.KindNews },
 		"isPoll":    func(k store.Kind) bool { return k == store.KindPoll },
+		"inputTime": func(t time.Time) string { return t.In(s.Cfg.Location).Format(inputLayout) },
+		"defaultAt": s.defaultAt,
 	}).ParseFS(templatesFS, "templates/*.html"))
 
 	mux := http.NewServeMux()
@@ -62,6 +64,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /images/{name}", s.auth(s.image))
 	mux.HandleFunc("POST /tick", s.auth(s.form(s.runTick)))
 	mux.HandleFunc("POST /preview", s.auth(s.form(s.preview)))
+	mux.HandleFunc("POST /posts/new", s.auth(s.form(s.newPost)))
+	mux.HandleFunc("POST /posts/from-preview", s.auth(s.form(s.fromPreview)))
 	mux.HandleFunc("POST /posts/{id}/{action}", s.auth(s.form(s.postAction)))
 	return secureHeaders(mux)
 }
@@ -245,6 +249,9 @@ func (s *Server) postAction(w http.ResponseWriter, r *http.Request) {
 	msg := ""
 	switch r.PathValue("action") {
 	case "approve":
+		if err = s.ready(ctx, id); err != nil {
+			break
+		}
 		ok, err = s.Store.SetStatus(ctx, id, store.StatusApproved, store.StatusDraft, store.StatusFailed)
 		msg = "Approved. It will post at its scheduled time."
 	case "unapprove":
@@ -254,6 +261,9 @@ func (s *Server) postAction(w http.ResponseWriter, r *http.Request) {
 		ok, err = s.Store.SetStatus(ctx, id, store.StatusSkipped, store.StatusDraft, store.StatusApproved, store.StatusFailed)
 		msg = "Skipped."
 	case "publish":
+		if err = s.ready(ctx, id); err != nil {
+			break
+		}
 		ok, err = s.Store.PublishNow(ctx, id)
 		if ok && err == nil {
 			s.Bot.Tick(ctx)
@@ -272,8 +282,22 @@ func (s *Server) postAction(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	case "reschedule":
+		var at time.Time
+		if at, err = s.parseAt(r); err != nil {
+			break
+		}
+		if at.Before(time.Now().Add(time.Minute)) {
+			err = errors.New("pick a time at least a minute in the future (use Post now to send it right away)")
+			break
+		}
+		var newID int64
+		label := at.In(s.Cfg.Location).Format("Mon 2 Jan 15:04")
+		newID, err = s.Store.Reschedule(ctx, id, at, r.PostFormValue("approve") != "", label)
+		ok = err == nil
+		msg = fmt.Sprintf("Scheduled for %s (post #%d).", label, newID)
 	case "regenerate":
-		err = s.Bot.Regenerate(ctx, id)
+		err = s.Bot.Regenerate(context.WithoutCancel(ctx), id) // 1–3 min model call: finish even if the proxy stops waiting
 		ok, msg = err == nil, "Rewritten. Check the new draft."
 	case "save":
 		ok, err = s.save(r, id)
@@ -301,26 +325,119 @@ func (s *Server) save(r *http.Request, id int64) (bool, error) {
 	if body == "" {
 		return false, errors.New("post text cannot be empty")
 	}
-	var tags []string
-	for _, t := range strings.Split(r.PostFormValue("hashtags"), ",") {
-		if t = linkedin.CleanHashtag(t); t != "" {
-			tags = append(tags, t)
-		}
-	}
+	tags := splitHashtags(r.PostFormValue("hashtags"))
 	question, options := p.PollQuestion, p.PollOptions
 	if p.Kind == store.KindPoll {
 		question = strings.TrimSpace(r.PostFormValue("poll_question"))
-		options = nil
-		for _, o := range strings.Split(r.PostFormValue("poll_options"), "\n") {
-			if o = strings.TrimSpace(o); o != "" {
-				options = append(options, o)
-			}
-		}
+		options = splitLines(r.PostFormValue("poll_options"))
 		if err := content.ValidatePoll(question, options); err != nil {
 			return false, err
 		}
 	}
 	return s.Store.UpdateContent(r.Context(), id, body, tags, question, options)
+}
+
+// ---- adding posts by hand ----
+
+// newPost queues a post for a time Malin picked: written by the model (mode=ai) or left blank to write by hand.
+func (s *Server) newPost(w http.ResponseWriter, r *http.Request) {
+	at, err := s.parseAt(r)
+	if err != nil {
+		s.redirect(w, r, "", err.Error())
+		return
+	}
+	kind := store.Kind(r.PostFormValue("kind"))
+	project := r.PostFormValue("project")
+	when := at.In(s.Cfg.Location).Format("Mon 2 Jan 15:04")
+	if r.PostFormValue("mode") == "blank" {
+		if _, err := s.Bot.AddBlank(r.Context(), kind, project, at); err != nil {
+			s.redirect(w, r, "", err.Error())
+			return
+		}
+		s.redirect(w, r, fmt.Sprintf("Blank %s post added for %s. Write it in the queue, then Approve.", kind, when), "")
+		return
+	}
+	// The model call takes 1–3 minutes; finish it even if the browser or proxy stops waiting.
+	p, err := s.Bot.AddManual(context.WithoutCancel(r.Context()), kind, project, at, r.PostFormValue("approve") != "")
+	if err != nil {
+		s.redirect(w, r, "", err.Error())
+		return
+	}
+	s.redirect(w, r, fmt.Sprintf("New %s post (%s) queued for %s.", kind, p.Status, when), "")
+}
+
+// fromPreview queues the post the preview page showed, without asking the model again.
+func (s *Server) fromPreview(w http.ResponseWriter, r *http.Request) {
+	at, err := s.parseAt(r)
+	if err != nil {
+		s.redirect(w, r, "", err.Error())
+		return
+	}
+	p := &store.Post{
+		Kind:         store.Kind(r.PostFormValue("kind")),
+		ScheduledAt:  at,
+		Body:         strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
+		Hashtags:     splitHashtags(r.PostFormValue("hashtags")),
+		ProjectID:    r.PostFormValue("project_id"),
+		ArticleURL:   strings.TrimSpace(r.PostFormValue("article_url")),
+		ArticleTitle: strings.TrimSpace(r.PostFormValue("article_title")),
+		ArticleDesc:  strings.TrimSpace(r.PostFormValue("article_desc")),
+		PollQuestion: strings.TrimSpace(r.PostFormValue("poll_question")),
+		PollOptions:  splitLines(strings.Join(r.PostForm["poll_option"], "\n")),
+	}
+	if err := s.Bot.AddFromPreview(r.Context(), p, r.PostFormValue("approve") != ""); err != nil {
+		s.redirect(w, r, "", "Couldn't add it to the queue: "+err.Error())
+		return
+	}
+	s.redirect(w, r, fmt.Sprintf("Preview added to the queue for %s (%s).", at.In(s.Cfg.Location).Format("Mon 2 Jan 15:04"), p.Status), "")
+}
+
+const inputLayout = "2006-01-02T15:04" // <input type="datetime-local">
+
+// parseAt reads the "at" field as a local time in the bot's timezone.
+func (s *Server) parseAt(r *http.Request) (time.Time, error) {
+	v := strings.TrimSpace(r.PostFormValue("at"))
+	if v == "" {
+		return time.Time{}, errors.New("pick a date and time")
+	}
+	t, err := time.ParseInLocation(inputLayout, v, s.Cfg.Location)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("couldn't read the time %q", v)
+	}
+	return t, nil
+}
+
+// defaultAt is the next whole hour, as a datetime-local value.
+func (s *Server) defaultAt() string {
+	return time.Now().In(s.Cfg.Location).Add(time.Hour).Truncate(time.Hour).Format(inputLayout)
+}
+
+func (s *Server) ready(ctx context.Context, id int64) error {
+	p, err := s.Store.GetPost(ctx, id)
+	if err != nil {
+		return err
+	}
+	return bot.Ready(p)
+}
+
+func splitHashtags(v string) []string {
+	var tags []string
+	for _, t := range strings.Split(v, ",") {
+		if t = linkedin.CleanHashtag(t); t != "" {
+			tags = append(tags, t)
+		}
+	}
+	return tags
+}
+
+func splitLines(v string) []string {
+	var out []string
+	for _, o := range strings.Split(v, "\n") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // ---- helpers ----

@@ -64,16 +64,12 @@ func (g *Gemini) Complete(ctx context.Context, system string, turns []string, ma
 
 	resp, err := g.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", networkError("Gemini", err)
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(data))
-		if resp.StatusCode == http.StatusTooManyRequests {
-			msg = "free-tier rate limit or daily quota reached (429); it retries in 10 minutes. " + msg
-		}
-		return "", fmt.Errorf("gemini: HTTP %d: %s", resp.StatusCode, msg)
+		return "", newAPIError("Gemini", resp.StatusCode, data)
 	}
 	var out struct {
 		Candidates []struct {
@@ -85,13 +81,13 @@ func (g *Gemini) Complete(ctx context.Context, system string, turns []string, ma
 		} `json:"promptFeedback"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		return "", fmt.Errorf("gemini: decode: %w", err)
+		return "", fmt.Errorf("Gemini sent a reply the bot couldn't read; try again: %w", err)
 	}
 	if out.PromptFeedback.BlockReason != "" {
-		return "", fmt.Errorf("gemini: prompt blocked (%s)", out.PromptFeedback.BlockReason)
+		return "", fmt.Errorf("Gemini's safety filter blocked this request (%s); try Rewrite or skip this item", out.PromptFeedback.BlockReason)
 	}
 	if len(out.Candidates) == 0 {
-		return "", fmt.Errorf("gemini: empty response")
+		return "", fmt.Errorf("Gemini sent an empty reply; try again")
 	}
 	c := out.Candidates[0]
 	var sb strings.Builder
@@ -103,10 +99,10 @@ func (g *Gemini) Complete(ctx context.Context, system string, turns []string, ma
 	switch c.FinishReason {
 	case "", "STOP":
 	case "MAX_TOKENS":
-		return "", fmt.Errorf("gemini: reply hit maxOutputTokens")
+		return "", fmt.Errorf("Gemini's reply was cut off (hit maxOutputTokens); try again")
 	default:
 		if sb.Len() == 0 {
-			return "", fmt.Errorf("gemini: no text (finishReason %s)", c.FinishReason)
+			return "", fmt.Errorf("Gemini stopped without writing anything (reason: %s); try again or Rewrite", c.FinishReason)
 		}
 	}
 	return sb.String(), nil

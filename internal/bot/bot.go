@@ -55,8 +55,9 @@ type Bot struct {
 }
 
 type Slot struct {
-	Kind store.Kind
-	At   time.Time
+	Kind      store.Kind
+	At        time.Time
+	ProjectID string // manual project posts only: write about this project instead of the next in rotation
 }
 
 func (s Slot) key() string { return string(s.Kind) + "@" + s.At.UTC().Format(time.RFC3339) }
@@ -165,7 +166,13 @@ func (b *Bot) Draft(ctx context.Context, s Slot) (*store.Post, error) {
 	}
 	switch s.Kind {
 	case store.KindProject:
-		proj, err := b.nextProject(ctx)
+		var proj *content.Project
+		var err error
+		if s.ProjectID != "" {
+			proj, err = b.previewProject(ctx, s.ProjectID)
+		} else {
+			proj, err = b.nextProject(ctx)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -310,14 +317,20 @@ func (b *Bot) Regenerate(ctx context.Context, id int64) error {
 	if old.Status != store.StatusDraft && old.Status != store.StatusApproved && old.Status != store.StatusExpired && old.Status != store.StatusFailed {
 		return fmt.Errorf("post %d is %s and cannot be rewritten", id, old.Status)
 	}
-	// Free the slot (and the project) first so Draft picks fresh content.
-	if err := b.Store.DeletePost(ctx, id); err != nil {
-		return err
-	}
-	p, err := b.Draft(ctx, Slot{Kind: old.Kind, At: old.ScheduledAt})
+	// Write the replacement first, so a model error (busy, quota) never loses the existing draft.
+	// Project posts are rewritten about the same project.
+	slot := Slot{Kind: old.Kind, At: old.ScheduledAt, ProjectID: old.ProjectID}
+	p, err := b.Draft(ctx, slot)
 	if err != nil {
 		return err
 	}
+	if p.Status == store.StatusSkipped {
+		return fmt.Errorf("nothing new to write: %s", p.Note)
+	}
+	if err := b.Store.DeletePost(ctx, id); err != nil {
+		return err
+	}
+	p.Manual = old.Manual
 	_, err = b.Store.InsertPost(ctx, p)
 	return err
 }
@@ -404,6 +417,9 @@ func (b *Bot) publish(ctx context.Context, acct *store.Account, p *store.Post) (
 			c = &linkedin.Content{Media: &linkedin.Media{ID: imgURN, AltText: truncateRunes(p.ImageAlt, 300)}}
 		}
 	case store.KindNews:
+		if p.ArticleURL == "" { // hand-written news without a link: plain text post
+			break
+		}
 		if _, err := url.ParseRequestURI(p.ArticleURL); err != nil {
 			return "", fmt.Errorf("bad article URL %q", p.ArticleURL)
 		}

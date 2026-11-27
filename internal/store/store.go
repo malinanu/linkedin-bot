@@ -190,6 +190,7 @@ type Post struct {
 	Note         string
 	Attempts     int
 	PublishNow   bool
+	Manual       bool // added by hand / from a preview / rescheduled: not tied to a schedule slot
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	PublishedAt  *time.Time
@@ -197,14 +198,14 @@ type Post struct {
 
 const postCols = `id, kind, status, scheduled_at, body, hashtags, COALESCE(project_id,''), COALESCE(image_file,''), image_alt,
 	COALESCE(article_url,''), article_title, article_desc, poll_question, poll_options, poll_duration,
-	COALESCE(linkedin_urn,''), note, attempts, publish_now, created_at, updated_at, published_at`
+	COALESCE(linkedin_urn,''), note, attempts, publish_now, manual, created_at, updated_at, published_at`
 
 func scanPost(row pgx.Row) (*Post, error) {
 	var p Post
 	var tags, opts []byte
 	err := row.Scan(&p.ID, &p.Kind, &p.Status, &p.ScheduledAt, &p.Body, &tags, &p.ProjectID, &p.ImageFile, &p.ImageAlt,
 		&p.ArticleURL, &p.ArticleTitle, &p.ArticleDesc, &p.PollQuestion, &opts, &p.PollDuration,
-		&p.LinkedInURN, &p.Note, &p.Attempts, &p.PublishNow, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
+		&p.LinkedInURN, &p.Note, &p.Attempts, &p.PublishNow, &p.Manual, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -241,18 +242,19 @@ func nullIfEmpty(s string) any {
 	return s
 }
 
-// InsertPost stores a post for its slot. It returns false if the slot is already taken.
+// InsertPost stores a post. For slot posts it returns false if the slot is already taken;
+// manual posts are never blocked by a slot.
 func (s *Store) InsertPost(ctx context.Context, p *Post) (bool, error) {
 	tags, _ := json.Marshal(nonNil(p.Hashtags))
 	opts, _ := json.Marshal(nonNil(p.PollOptions))
 	err := s.db.QueryRow(ctx, `
 		INSERT INTO posts (kind, status, scheduled_at, body, hashtags, project_id, image_file, image_alt,
-			article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-		ON CONFLICT (kind, scheduled_at) DO NOTHING
+			article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+		ON CONFLICT (kind, scheduled_at) WHERE NOT manual DO NOTHING
 		RETURNING id`,
 		p.Kind, p.Status, p.ScheduledAt, p.Body, tags, nullIfEmpty(p.ProjectID), nullIfEmpty(p.ImageFile), p.ImageAlt,
-		nullIfEmpty(p.ArticleURL), p.ArticleTitle, p.ArticleDesc, p.PollQuestion, opts, p.PollDuration, p.Note).Scan(&p.ID)
+		nullIfEmpty(p.ArticleURL), p.ArticleTitle, p.ArticleDesc, p.PollQuestion, opts, p.PollDuration, p.Note, p.Manual).Scan(&p.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -268,7 +270,7 @@ func nonNil(v []string) []string {
 
 func (s *Store) SlotTaken(ctx context.Context, kind Kind, at time.Time) (bool, error) {
 	var ok bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM posts WHERE kind=$1 AND scheduled_at=$2)`, kind, at).Scan(&ok)
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM posts WHERE kind=$1 AND scheduled_at=$2 AND NOT manual)`, kind, at).Scan(&ok)
 	return ok, err
 }
 
@@ -390,6 +392,54 @@ func (s *Store) UpdateContent(ctx context.Context, id int64, body string, hashta
 			updated_at=now()
 		WHERE id=$1 AND status IN ('draft','approved','failed','expired')`, id, body, tags, pollQuestion, opts)
 	return tag.RowsAffected() == 1, err
+}
+
+// Reschedule copies an unpublished post to a new time as a manual post (draft, or approved if approve).
+// The original stays where it is so its slot isn't re-drafted: a queued original becomes skipped,
+// and both get a note pointing at the other. Returns the new post's ID.
+func (s *Store) Reschedule(ctx context.Context, id int64, at time.Time, approve bool, label string) (int64, error) {
+	var newID int64
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var st Status
+		var manual bool
+		if err := tx.QueryRow(ctx, `SELECT status, manual FROM posts WHERE id=$1 FOR UPDATE`, id).Scan(&st, &manual); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("post %d not found", id)
+			}
+			return err
+		}
+		if st == StatusPublished {
+			return fmt.Errorf("post %d is already on LinkedIn and can't be rescheduled", id)
+		}
+		status := StatusDraft
+		if approve {
+			status = StatusApproved
+		}
+		// A queued manual post holds no slot: just move it.
+		if manual && (st == StatusDraft || st == StatusApproved || st == StatusFailed) {
+			newID = id
+			_, err := tx.Exec(ctx, `UPDATE posts SET scheduled_at=$2, status=$3, attempts=0, publish_now=false, updated_at=now() WHERE id=$1`, id, at, status)
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO posts (kind, status, scheduled_at, body, hashtags, project_id, image_file, image_alt,
+				article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual)
+			SELECT kind, $2, $3, body, hashtags, project_id, image_file, image_alt,
+				article_url, article_title, article_desc, poll_question, poll_options, poll_duration,
+				'rescheduled from #' || id, true
+			FROM posts WHERE id=$1
+			RETURNING id`, id, status, at).Scan(&newID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE posts SET
+				status = CASE WHEN status IN ('draft','approved','failed') THEN 'skipped' ELSE status END,
+				publish_now = false,
+				note = left(CASE WHEN note = '' THEN '' ELSE note || ' · ' END || 'moved to ' || $2 || ' as #' || $3::text, 1000),
+				updated_at = now()
+			WHERE id=$1`, id, label, newID)
+		return err
+	})
+	return newID, err
 }
 
 func statusStrings(ss []Status) []string {

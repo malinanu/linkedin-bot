@@ -15,6 +15,9 @@
   .opt { border:1px solid #0a66c2; color:#0a66c2; border-radius:999px; padding:6px 14px; margin:8px 0; font-weight:600 }
   .err { background:#fde8e8; padding:12px 14px; border-radius:8px; margin:14px 0 }
   button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid #d0d4dc; background:#fff; cursor:pointer }
+  .primary { background:#0a66c2; border-color:#0a66c2; color:#fff }
+  .queue { background:#fff; border:1px solid #e0dfdc; border-radius:10px; padding:12px 14px; margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  input[type=datetime-local] { font:inherit; padding:6px 8px; border:1px solid #d0d4dc; border-radius:8px }
 </style>
 </head>
 <body><main>
@@ -32,6 +35,22 @@
     {{if eq .Kind "poll"}}<div class="card"><strong>{{.PollQuestion}}</strong>{{range .PollOptions}}<div class="opt">{{.}}</div>{{end}}<div class="muted">Runs {{lower .PollDuration}}</div></div>{{end}}
   </div>
   <div class="muted">{{$.Chars}} of 3,000 characters.</div>
+  <form method="post" action="/posts/from-preview" class="queue">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+    <input type="hidden" name="body" value="{{.Body}}">
+    <input type="hidden" name="hashtags" value="{{join .Hashtags ","}}">
+    <input type="hidden" name="project_id" value="{{.ProjectID}}">
+    <input type="hidden" name="article_url" value="{{.ArticleURL}}">
+    <input type="hidden" name="article_title" value="{{.ArticleTitle}}">
+    <input type="hidden" name="article_desc" value="{{.ArticleDesc}}">
+    <input type="hidden" name="poll_question" value="{{.PollQuestion}}">
+    {{range .PollOptions}}<input type="hidden" name="poll_option" value="{{.}}">{{end}}
+    <strong>Keep this one:</strong>
+    <input type="datetime-local" name="at" value="{{defaultAt}}" required aria-label="Post at">
+    <label><input type="checkbox" name="approve" value="1"> Approve now</label>
+    <button class="primary">Add to queue</button>
+  </form>
   <form method="post" action="/preview" style="margin-top:12px">
     <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="project" value="{{.ProjectID}}">
     <button>Write another version</button>

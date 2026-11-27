@@ -1,0 +1,147 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/malinanu/linkedin-bot/internal/config"
+	"github.com/malinanu/linkedin-bot/internal/content"
+	"github.com/malinanu/linkedin-bot/internal/linkedin"
+	"github.com/malinanu/linkedin-bot/internal/store"
+)
+
+// ErrEmptyPost is returned when someone tries to approve or post a draft that has no text yet.
+var ErrEmptyPost = errors.New("write the post text first (and the poll question and options, for a poll)")
+
+// Ready reports whether a post has enough content to be approved or published.
+func Ready(p *store.Post) error {
+	if strings.TrimSpace(p.Body) == "" {
+		return ErrEmptyPost
+	}
+	if p.Kind == store.KindPoll {
+		if err := content.ValidatePoll(p.PollQuestion, p.PollOptions); err != nil {
+			return fmt.Errorf("poll isn't ready: %w", err)
+		}
+	}
+	return nil
+}
+
+func (b *Bot) checkManualTime(at time.Time) error {
+	if at.Before(b.Now().Add(time.Minute)) {
+		return errors.New("pick a time at least a minute in the future (use Post now to send it right away)")
+	}
+	return nil
+}
+
+func (b *Bot) manualStatus(approve bool) store.Status {
+	if approve || b.Cfg.Mode == config.ModeAuto {
+		return store.StatusApproved
+	}
+	return store.StatusDraft
+}
+
+// AddManual has the writer draft a post of the given kind for a time Malin picked and queues it.
+// projectID picks a specific project (empty = next in rotation).
+func (b *Bot) AddManual(ctx context.Context, kind store.Kind, projectID string, at time.Time, approve bool) (*store.Post, error) {
+	if err := b.checkManualTime(at); err != nil {
+		return nil, err
+	}
+	if kind != store.KindProject {
+		projectID = ""
+	}
+	b.tick.Lock()
+	defer b.tick.Unlock()
+	p, err := b.Draft(ctx, Slot{Kind: kind, At: at, ProjectID: projectID})
+	if err != nil {
+		return nil, err
+	}
+	if p.Status == store.StatusSkipped { // nothing to write about: say so instead of queueing an empty row
+		return nil, fmt.Errorf("nothing to write: %s", p.Note)
+	}
+	p.Manual, p.Status = true, b.manualStatus(approve)
+	p.Note = strings.TrimSpace(strings.TrimPrefix(p.Note+" · added by hand", " · "))
+	if _, err := b.Store.InsertPost(ctx, p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// AddBlank queues an empty draft to be written by hand. Project posts get the project's image and link.
+func (b *Bot) AddBlank(ctx context.Context, kind store.Kind, projectID string, at time.Time) (*store.Post, error) {
+	if err := b.checkManualTime(at); err != nil {
+		return nil, err
+	}
+	p := &store.Post{Kind: kind, Status: store.StatusDraft, ScheduledAt: at, Manual: true, Note: "written by hand"}
+	switch kind {
+	case store.KindProject:
+		proj, err := b.previewProject(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		b.applyProject(p, proj)
+	case store.KindPoll:
+		p.PollDuration = b.Cfg.PollDuration
+	case store.KindNews:
+	default:
+		return nil, fmt.Errorf("unknown post type %q", kind)
+	}
+	if _, err := b.Store.InsertPost(ctx, p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// AddFromPreview queues a post exactly as the preview page showed it (no second model call).
+// Images and links of project posts are looked up again from projects.json, never taken from the form.
+func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) error {
+	if err := b.checkManualTime(p.ScheduledAt); err != nil {
+		return err
+	}
+	p.Body = strings.TrimSpace(p.Body)
+	p.Manual, p.Status, p.Note = true, b.manualStatus(approve), "from preview"
+	p.ImageFile, p.ImageAlt = "", ""
+	switch p.Kind {
+	case store.KindProject:
+		proj, err := b.previewProject(ctx, p.ProjectID)
+		if err != nil {
+			return err
+		}
+		b.applyProject(p, proj)
+		p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions = "", "", "", nil
+	case store.KindNews:
+		if p.ArticleURL != "" {
+			if u, err := url.ParseRequestURI(p.ArticleURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+				return fmt.Errorf("bad article link %q", p.ArticleURL)
+			}
+		}
+		p.ProjectID, p.PollQuestion, p.PollOptions = "", "", nil
+	case store.KindPoll:
+		p.PollDuration = b.Cfg.PollDuration
+		p.ProjectID, p.ArticleURL, p.ArticleTitle, p.ArticleDesc = "", "", "", ""
+	default:
+		return fmt.Errorf("unknown post type %q", p.Kind)
+	}
+	if err := Ready(p); err != nil {
+		return err
+	}
+	if n := utf8.RuneCountInString(Commentary(p)); n > linkedin.MaxCommentary {
+		return fmt.Errorf("post text is %d characters, LinkedIn allows %d", n, linkedin.MaxCommentary)
+	}
+	if p.Kind == store.KindNews && p.ArticleURL != "" {
+		if err := b.Store.MarkNewsSeen(ctx, p.ArticleURL); err != nil {
+			return err
+		}
+	}
+	_, err := b.Store.InsertPost(ctx, p)
+	return err
+}
+
+func (b *Bot) applyProject(p *store.Post, proj *content.Project) {
+	p.ProjectID, p.ImageFile, p.ArticleURL = proj.ID, proj.Image, proj.Link
+	p.ImageAlt = firstNonEmpty(proj.ImageAlt, proj.Name+": "+proj.Tagline)
+}

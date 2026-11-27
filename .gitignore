@@ -4,3 +4,5 @@
 # Local-only notes (personal/project details, not for the public repo)
 HANDOVER.md
 CLAUDE.md
+.env.*
+!.env.example

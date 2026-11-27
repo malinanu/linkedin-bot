@@ -50,12 +50,12 @@ func (c *Anthropic) Complete(ctx context.Context, system string, turns []string,
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", networkError("Claude", err)
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("claude: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		return "", newAPIError("Claude", resp.StatusCode, data)
 	}
 	var out struct {
 		Content []struct {

@@ -87,6 +87,14 @@ func TestGeminiErrors(t *testing.T) {
 		switch r.Header.Get("x-goog-api-key") {
 		case "limited":
 			http.Error(w, `{"error":{"status":"RESOURCE_EXHAUSTED"}}`, 429)
+		case "busy":
+			http.Error(w, `{"error":{"code":503,"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}`, 503)
+		case "badkey":
+			http.Error(w, `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}`, 403)
+		case "nomodel":
+			http.Error(w, `{"error":{"code":404,"message":"models/x is not found","status":"NOT_FOUND"}}`, 404)
+		case "teapot":
+			http.Error(w, `{"error":{"code":418,"message":"short and stout","status":"X"}}`, 418)
 		case "blocked":
 			_, _ = w.Write([]byte(`{"promptFeedback":{"blockReason":"SAFETY"}}`))
 		default:
@@ -94,12 +102,17 @@ func TestGeminiErrors(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	for key, want := range map[string]string{"limited": "rate limit", "blocked": "blocked", "cut": "maxOutputTokens"} {
+	for key, want := range map[string]string{
+		"limited": "usage limit reached", "busy": "busy or temporarily unavailable", "badkey": "rejected the API key",
+		"nomodel": "model name", "teapot": "HTTP 418): short and stout", "blocked": "blocked", "cut": "maxOutputTokens",
+	} {
 		g := NewGemini(key, "m")
 		g.BaseURL = srv.URL
 		_, err := g.Complete(context.Background(), "s", []string{"p"}, 100, true)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: want %q in error, got %v", key, want, err)
+		} else if strings.ContainsAny(err.Error(), "{}") {
+			t.Errorf("%s: raw JSON leaked into error: %v", key, err)
 		}
 	}
 }
