@@ -434,7 +434,7 @@ func (s *Store) Reschedule(ctx context.Context, id int64, at time.Time, approve 
 		_, err := tx.Exec(ctx, `UPDATE posts SET
 				status = CASE WHEN status IN ('draft','approved','failed') THEN 'skipped' ELSE status END,
 				publish_now = false,
-				note = left(CASE WHEN note = '' THEN '' ELSE note || ' · ' END || 'moved to ' || $2 || ' as #' || $3::text, 1000),
+				note = left(CASE WHEN note = '' THEN '' ELSE note || ' · ' END || 'moved to ' || $2 || ' as #' || $3::bigint, 1000),
 				updated_at = now()
 			WHERE id=$1`, id, label, newID)
 		return err

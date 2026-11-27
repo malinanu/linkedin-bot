@@ -238,9 +238,12 @@ func TestReviewModeExpiresAndPublishNow(t *testing.T) {
 	if len(q) != 1 || q[0].Kind != store.KindNews {
 		t.Fatalf("want news draft, got %+v", q)
 	}
-	if err := b.Regenerate(ctx, q[0].ID); err != nil {
-		// The only story is now seen, so the rewrite is a skipped slot rather than a new story.
-		t.Fatal(err)
+	// The only story is now seen: the rewrite has nothing new to say, so it fails and keeps the draft.
+	if err := b.Regenerate(ctx, q[0].ID); err == nil || !strings.Contains(err.Error(), "nothing new to write") {
+		t.Fatalf("want 'nothing new to write', got %v", err)
+	}
+	if kept, err := b.Store.GetPost(ctx, q[0].ID); err != nil || kept.Status != store.StatusDraft {
+		t.Fatalf("draft should be kept: %+v %v", kept, err)
 	}
 }
 
