@@ -19,6 +19,25 @@
     ]
   },
   {
+    "id": "shopzconnect",
+    "name": "ShopzConnect — Kraft Paper Bag E-commerce Store",
+    "tagline": "Online store for sustainable kraft paper bags, retail to wholesale",
+    "status": "Live · ongoing",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "https://shopzconnect.com.au",
+    "image": "18-shopzconnect.jpg",
+    "image_alt": "ShopzConnect: online store for kraft paper bags",
+    "description": "ShopzConnect is an Australian online store that sells kraft paper bags to boutiques, retailers and other businesses, from single boxes up to wholesale orders. I built the store on Shopify and keep it running.\n\nWhat I built:\n• Shopify store setup: product catalogue with size and colour variants (extra small to large; brown, black and white), per-unit pricing and box-quantity discounts\n• Custom theme work in Liquid, JavaScript and CSS\n• Checkout with card and Google Pay, plus delivery, returns and policy pages\n• Wholesale quote requests for orders over 1,000 units\n• Ongoing maintenance and updates",
+    "skills": [
+      "Shopify",
+      "Liquid",
+      "E-commerce",
+      "JavaScript",
+      "CSS"
+    ]
+  },
+  {
     "id": "frostvale",
     "name": "Frostvale — Open-World Christmas Web Game",
     "tagline": "Explore a snowy village and win six festive mini-games, right in the browser",
