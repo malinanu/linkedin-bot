@@ -12,8 +12,10 @@ import (
 )
 
 // Preview writes a post the way the scheduler would, but saves nothing and posts nothing.
-// Store may be nil (the CLI preview runs without a database).
-func (b *Bot) Preview(ctx context.Context, kind store.Kind, projectID string) (*store.Post, error) {
+// Store may be nil (the CLI preview runs without a database). id is a project ID for project
+// posts or an angle ID for promo posts; empty means the next in rotation.
+func (b *Bot) Preview(ctx context.Context, kind store.Kind, id string) (*store.Post, error) {
+	projectID := id
 	p := &store.Post{Kind: kind, Status: store.StatusDraft, ScheduledAt: b.Now()}
 	switch kind {
 	case store.KindProject:
@@ -72,8 +74,20 @@ func (b *Bot) Preview(ctx context.Context, kind store.Kind, projectID string) (*
 		}
 		p.Body, p.Hashtags = d.Text, d.Hashtags
 		p.PollQuestion, p.PollOptions, p.PollDuration = d.Question, d.Options, b.Cfg.PollDuration
+
+	case store.KindPromo:
+		a, err := b.promoAngle(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		d, err := b.Writer.PromoPost(ctx, b.Promo.Product, *a)
+		if err != nil {
+			return nil, err
+		}
+		p.Body, p.Hashtags = d.Text, d.Hashtags
+		b.applyPromo(p, a)
 	default:
-		return nil, fmt.Errorf("unknown post type %q (use project, news or poll)", kind)
+		return nil, fmt.Errorf("unknown post type %q (use project, news, poll or promo)", kind)
 	}
 	return p, nil
 }
@@ -104,8 +118,8 @@ func (b *Bot) previewProject(ctx context.Context, id string) (*content.Project, 
 func PlainText(p *store.Post) string {
 	var sb strings.Builder
 	sb.WriteString(strings.TrimSpace(p.Body))
-	if p.Kind == store.KindProject && p.ArticleURL != "" {
-		sb.WriteString("\n\nLive: " + p.ArticleURL)
+	if label := linkLabel(p); label != "" {
+		sb.WriteString("\n\n" + label + " " + p.ArticleURL)
 	}
 	var tags []string
 	for _, t := range p.Hashtags {

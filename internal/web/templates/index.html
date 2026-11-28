@@ -15,7 +15,7 @@
   .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
   .grow { flex:1 }
   .badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:#eef1f5; color:var(--muted); text-transform:uppercase; letter-spacing:.03em }
-  .b-project { background:#e8f0fb; color:var(--blue) } .b-news { background:#fdf1e3; color:var(--amber) } .b-poll { background:#efe9fb; color:#6d28d9 }
+  .b-project { background:#e8f0fb; color:var(--blue) } .b-news { background:#fdf1e3; color:var(--amber) } .b-poll { background:#efe9fb; color:#6d28d9 } .b-promo { background:#fde7f3; color:#be185d }
   .s-draft { background:#fff7e0; color:var(--amber) } .s-approved { background:#e6f4ea; color:var(--green) } .s-failed { background:#fde8e8; color:var(--red) }
   .s-published { background:#e6f4ea; color:var(--green) } .s-skipped, .s-expired { background:#eef1f5; color:var(--muted) }
   textarea, input[type=text] { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff }
@@ -45,7 +45,9 @@
   .step .hint { font-weight:400; text-transform:none; letter-spacing:0 }
   .add .step-project { display:none }
   .add:has(input[name=kind][value=project]:checked) .step-project { display:flex }
-  .step-project select { max-width:280px }
+  .add .step-angle { display:none }
+  .add:has(input[name=kind][value=promo]:checked) .step-angle { display:flex }
+  .step-project select, .step-angle select { max-width:280px }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff }
   .seg label { margin:0; padding:7px 14px; font-size:14px; color:var(--ink); cursor:pointer; border-left:1px solid var(--line) }
   .seg label:first-child { border-left:0 }
@@ -97,6 +99,16 @@
       <form method="post" action="/preview"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="news"><button>Preview news post</button></form>
       <form method="post" action="/preview"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="poll"><button>Preview poll</button></form>
     </div>
+    {{with .Promo}}
+    <form method="post" action="/preview" class="row" style="margin-top:10px">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="promo">
+      <select name="angle" aria-label="Promo angle" style="max-width:340px">
+        <option value="">Next angle in rotation</option>
+        {{range .Angles}}<option value="{{.ID}}">{{.Angle}} ({{.Audience}})</option>{{end}}
+      </select>
+      <button>Preview {{.Product.Name}} promo</button>
+    </form>
+    {{end}}
   </div>
 
   <h2>Add to queue</h2>
@@ -111,8 +123,18 @@
             <label><input type="radio" name="kind" value="project" checked> Project</label>
             <label><input type="radio" name="kind" value="news"> News</label>
             <label><input type="radio" name="kind" value="poll"> Poll</label>
+            {{with .Promo}}<label><input type="radio" name="kind" value="promo"> {{.Product.Name}} promo</label>{{end}}
           </div>
         </div>
+        {{with .Promo}}
+        <div class="step step-angle">
+          <label class="cap" for="add-angle"><span class="num" aria-hidden="true"></span> Which angle</label>
+          <select id="add-angle" name="angle">
+            <option value="">Next in rotation</option>
+            {{range .Angles}}<option value="{{.ID}}">{{.Angle}} ({{.Audience}})</option>{{end}}
+          </select>
+        </div>
+        {{end}}
         <div class="step step-project">
           <label class="cap" for="add-project"><span class="num" aria-hidden="true"></span> Which project</label>
           <select id="add-project" name="project">
@@ -145,6 +167,7 @@
       <strong>{{local .ScheduledAt}}</strong>
       {{if .Manual}}<span class="badge b-manual">manual</span>{{end}}
       {{if .ProjectID}}<span class="muted small">{{.ProjectID}}</span>{{end}}
+      {{if .PromoAngle}}<span class="muted small">angle: {{.PromoAngle}}</span>{{end}}
     </div>
     {{with .Note}}<div class="small muted" style="margin-top:6px">{{.}}</div>{{end}}
     <form method="post" action="/posts/{{.ID}}/save">
@@ -160,7 +183,7 @@
         <textarea name="poll_options" style="min-height:90px">{{join .PollOptions "\n"}}</textarea>
       {{end}}
       {{if isNews .Kind}}<div class="small" style="margin-top:8px">Link card: <a href="{{.ArticleURL}}" rel="noreferrer" target="_blank">{{.ArticleTitle}}</a><br><span class="muted">{{.ArticleDesc}}</span></div>{{end}}
-      {{if isProject .Kind}}{{if .ArticleURL}}<div class="small muted" style="margin-top:8px">Adds “Live: {{.ArticleURL}}” after the text.</div>{{end}}{{end}}
+      {{if or (isProject .Kind) (isPromo .Kind)}}{{if .ArticleURL}}<div class="small muted" style="margin-top:8px">Adds “{{linkLabel .Kind}} {{.ArticleURL}}” after the text.</div>{{end}}{{end}}
       {{if .ImageFile}}<img class="preview" src="/images/{{.ImageFile}}" alt="{{.ImageAlt}}">{{end}}
       <div class="actions"><button>Save edits</button></div>
     </form>

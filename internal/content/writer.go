@@ -163,6 +163,41 @@ JSON shape: {"text": "...", "question": "...", "options": ["...", "..."], "hasht
 	return &d, nil
 }
 
+// PromoPost writes one post of the product spotlight series from one angle.
+func (w *Writer) PromoPost(ctx context.Context, p PromoProduct, a PromoAngle) (*Draft, error) {
+	facts, _ := json.MarshalIndent(map[string]any{
+		"product": p.Name, "tagline": p.Tagline, "product_facts": p.Facts, "angle_facts": a.Facts,
+	}, "", "  ")
+	prompt := fmt.Sprintf(`Write a LinkedIn post that promotes my own product, %s, by showing one concrete use of it. An image of the product is attached.
+
+Audience: %s
+Angle: %s
+
+Facts (the only facts you may use about the product):
+%s
+
+Requirements:
+- 110 to 200 words.
+- First line is a hook about the reader's problem or situation from the angle. Do not open with the product name, "I'm excited" or a question about whether they have heard of it.
+- Show the problem, then how %s handles it, as a short example from the reader's point of view, using only the facts. 2 to 3 bullet lines are fine.
+- Soft-sell: a founder sharing what he built, not an advert. No prices, discounts, free trials, user numbers or testimonials unless they are in the facts.
+- End with one line inviting readers to try it (no URL), then one short question to readers.
+- Do not write the link; a "Try it:" line with the URL is added after your text automatically.
+- 3 to 5 hashtags (words only, no # sign) for the audience and the use case.
+
+JSON shape: {"text": "...", "hashtags": ["..."]}`, p.Name, a.Audience, a.Angle, facts, p.Name)
+
+	var d Draft
+	err := w.LLM.CompleteJSON(ctx, voice, prompt, &d, func() error {
+		return checkDraft(&d, 2400, 3, 6)
+	})
+	if err != nil {
+		return nil, err
+	}
+	d.Hashtags = w.withDefaults(d.Hashtags)
+	return &d, nil
+}
+
 // ValidatePoll applies LinkedIn's poll limits.
 func ValidatePoll(question string, options []string) error {
 	q := strings.TrimSpace(question)

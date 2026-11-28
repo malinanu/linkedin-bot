@@ -46,17 +46,21 @@ func (b *Bot) manualStatus(approve bool) store.Status {
 }
 
 // AddManual has the writer draft a post of the given kind for a time Malin picked and queues it.
-// projectID picks a specific project (empty = next in rotation).
-func (b *Bot) AddManual(ctx context.Context, kind store.Kind, projectID string, at time.Time, approve bool) (*store.Post, error) {
+// id picks a specific project (project posts) or angle (promo posts); empty = next in rotation.
+func (b *Bot) AddManual(ctx context.Context, kind store.Kind, id string, at time.Time, approve bool) (*store.Post, error) {
 	if err := b.checkManualTime(at); err != nil {
 		return nil, err
 	}
-	if kind != store.KindProject {
-		projectID = ""
+	slot := Slot{Kind: kind, At: at}
+	switch kind {
+	case store.KindProject:
+		slot.ProjectID = id
+	case store.KindPromo:
+		slot.Angle = id
 	}
 	b.tick.Lock()
 	defer b.tick.Unlock()
-	p, err := b.Draft(ctx, Slot{Kind: kind, At: at, ProjectID: projectID})
+	p, err := b.Draft(ctx, slot)
 	if err != nil {
 		return nil, err
 	}
@@ -71,19 +75,26 @@ func (b *Bot) AddManual(ctx context.Context, kind store.Kind, projectID string, 
 	return p, nil
 }
 
-// AddBlank queues an empty draft to be written by hand. Project posts get the project's image and link.
-func (b *Bot) AddBlank(ctx context.Context, kind store.Kind, projectID string, at time.Time) (*store.Post, error) {
+// AddBlank queues an empty draft to be written by hand. Project and promo posts get their image and link.
+// id is a project ID (project posts) or an angle ID (promo posts).
+func (b *Bot) AddBlank(ctx context.Context, kind store.Kind, id string, at time.Time) (*store.Post, error) {
 	if err := b.checkManualTime(at); err != nil {
 		return nil, err
 	}
 	p := &store.Post{Kind: kind, Status: store.StatusDraft, ScheduledAt: at, Manual: true, Note: "written by hand"}
 	switch kind {
 	case store.KindProject:
-		proj, err := b.previewProject(ctx, projectID)
+		proj, err := b.previewProject(ctx, id)
 		if err != nil {
 			return nil, err
 		}
 		b.applyProject(p, proj)
+	case store.KindPromo:
+		a, err := b.promoAngle(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		b.applyPromo(p, a)
 	case store.KindPoll:
 		p.PollDuration = b.Cfg.PollDuration
 	case store.KindNews:
@@ -112,17 +123,28 @@ func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) e
 			return err
 		}
 		b.applyProject(p, proj)
-		p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions = "", "", "", nil
+		p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions, p.PromoAngle = "", "", "", nil, ""
+	case store.KindPromo:
+		// Image and link come from promo.json; an unknown angle is refused.
+		if p.PromoAngle == "" {
+			return errors.New("promo post has no angle")
+		}
+		a, err := b.promoAngle(ctx, p.PromoAngle)
+		if err != nil {
+			return err
+		}
+		b.applyPromo(p, a)
+		p.ProjectID, p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions = "", "", "", "", nil
 	case store.KindNews:
 		if p.ArticleURL != "" {
 			if u, err := url.ParseRequestURI(p.ArticleURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 				return fmt.Errorf("bad article link %q", p.ArticleURL)
 			}
 		}
-		p.ProjectID, p.PollQuestion, p.PollOptions = "", "", nil
+		p.ProjectID, p.PollQuestion, p.PollOptions, p.PromoAngle = "", "", nil, ""
 	case store.KindPoll:
 		p.PollDuration = b.Cfg.PollDuration
-		p.ProjectID, p.ArticleURL, p.ArticleTitle, p.ArticleDesc = "", "", "", ""
+		p.ProjectID, p.ArticleURL, p.ArticleTitle, p.ArticleDesc, p.PromoAngle = "", "", "", "", ""
 	default:
 		return fmt.Errorf("unknown post type %q", p.Kind)
 	}

@@ -52,6 +52,13 @@ func (s *Server) Handler() http.Handler {
 		"isProject": func(k store.Kind) bool { return k == store.KindProject },
 		"isNews":    func(k store.Kind) bool { return k == store.KindNews },
 		"isPoll":    func(k store.Kind) bool { return k == store.KindPoll },
+		"isPromo":   func(k store.Kind) bool { return k == store.KindPromo },
+		"linkLabel": func(k store.Kind) string {
+			if k == store.KindPromo {
+				return "Try it:"
+			}
+			return "Live:"
+		},
 		"inputTime": func(t time.Time) string { return t.In(s.Cfg.Location).Format(inputLayout) },
 		"defaultAt": s.defaultAt,
 	}).ParseFS(templatesFS, "templates/*.html"))
@@ -84,6 +91,7 @@ type pageData struct {
 	Cfg        *config.Config
 	Model      string
 	Projects   []content.Project
+	Promo      *content.Promo // nil = promo series off
 	CSRF       string
 	Account    *store.Account
 	Queue      []*store.Post
@@ -98,7 +106,7 @@ type pageData struct {
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	d := pageData{Cfg: s.Cfg, Model: s.Model, Projects: s.Bot.Projects, CSRF: s.csrf, Flash: r.URL.Query().Get("ok"), Error: r.URL.Query().Get("err")}
+	d := pageData{Cfg: s.Cfg, Model: s.Model, Projects: s.Bot.Projects, Promo: s.Bot.Promo, CSRF: s.csrf, Flash: r.URL.Query().Get("ok"), Error: r.URL.Query().Get("err")}
 	acct, err := s.Store.GetAccount(ctx)
 	if err != nil && !errors.Is(err, store.ErrNoAccount) {
 		s.fail(w, err)
@@ -126,14 +134,14 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	d.Schedule = schedule(s.Cfg)
+	d.Schedule = schedule(s.Cfg, s.Bot.Promo != nil)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tpl.ExecuteTemplate(w, "index.html", d); err != nil {
 		s.Log.Error("render", "err", err)
 	}
 }
 
-func schedule(c *config.Config) []string {
+func schedule(c *config.Config, promoOn bool) []string {
 	clocks := func(cs []config.Clock) string {
 		var out []string
 		for _, ck := range cs {
@@ -141,17 +149,35 @@ func schedule(c *config.Config) []string {
 		}
 		return strings.Join(out, ", ")
 	}
-	var days []string
-	for _, d := range []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday} {
-		if c.PollDays[d] {
-			days = append(days, d.String()[:3])
+	days := func(set map[time.Weekday]bool) string {
+		var out []string
+		for _, d := range []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday} {
+			if set[d] {
+				out = append(out, d.String()[:3])
+			}
 		}
+		return strings.Join(out, ", ")
 	}
-	return []string{
+	out := []string{
 		"Projects daily at " + clocks(c.ProjectTimes),
 		"Tech news daily at " + clocks(c.NewsTimes),
-		"Polls on " + strings.Join(days, ", ") + " at " + clocks(c.PollTimes),
+		"Polls on " + days(c.PollDays) + " at " + clocks(c.PollTimes),
 	}
+	if promoOn && len(c.PromoDays) > 0 {
+		out = append(out, "Promos on "+days(c.PromoDays)+" at "+clocks(c.PromoTimes))
+	}
+	return out
+}
+
+// targetID is the project (project posts) or promo angle (promo posts) a form picked.
+func targetID(r *http.Request, kind store.Kind) string {
+	switch kind {
+	case store.KindProject:
+		return r.PostFormValue("project")
+	case store.KindPromo:
+		return r.PostFormValue("angle")
+	}
+	return ""
 }
 
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +251,8 @@ type previewData struct {
 func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	d := previewData{CSRF: s.csrf, Model: s.Model}
-	p, err := s.Bot.Preview(r.Context(), store.Kind(r.PostFormValue("kind")), r.PostFormValue("project"))
+	kind := store.Kind(r.PostFormValue("kind"))
+	p, err := s.Bot.Preview(r.Context(), kind, targetID(r, kind))
 	if err != nil {
 		d.Err = err.Error()
 	} else {
@@ -347,7 +374,7 @@ func (s *Server) newPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := store.Kind(r.PostFormValue("kind"))
-	project := r.PostFormValue("project")
+	project := targetID(r, kind)
 	when := at.In(s.Cfg.Location).Format("Mon 2 Jan 15:04")
 	if r.PostFormValue("mode") == "blank" {
 		if _, err := s.Bot.AddBlank(r.Context(), kind, project, at); err != nil {
@@ -374,11 +401,13 @@ func (s *Server) fromPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := &store.Post{
-		Kind:         store.Kind(r.PostFormValue("kind")),
-		ScheduledAt:  at,
-		Body:         strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
-		Hashtags:     splitHashtags(r.PostFormValue("hashtags")),
-		ProjectID:    r.PostFormValue("project_id"),
+		Kind:        store.Kind(r.PostFormValue("kind")),
+		ScheduledAt: at,
+		Body:        strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
+		Hashtags:    splitHashtags(r.PostFormValue("hashtags")),
+		ProjectID:   r.PostFormValue("project_id"),
+		PromoAngle:  r.PostFormValue("promo_angle"),
+
 		ArticleURL:   strings.TrimSpace(r.PostFormValue("article_url")),
 		ArticleTitle: strings.TrimSpace(r.PostFormValue("article_title")),
 		ArticleDesc:  strings.TrimSpace(r.PostFormValue("article_desc")),

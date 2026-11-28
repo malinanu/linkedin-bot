@@ -77,3 +77,34 @@ func TestLoadShippedProjects(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadShippedPromo(t *testing.T) {
+	p, err := LoadPromo("../../data/promo.json")
+	if err != nil || p == nil {
+		t.Fatalf("promo.json: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join("../../data/images", p.Product.Image)); err != nil {
+		t.Errorf("promo image %s not found in data/images", p.Product.Image)
+	}
+	for _, a := range p.Angles {
+		if len(a.Facts) == 0 {
+			t.Errorf("angle %s has no facts", a.ID)
+		}
+	}
+	if missing, err := LoadPromo("../../data/nope.json"); missing != nil || err != nil {
+		t.Fatalf("missing promo.json should turn the series off, got %v %v", missing, err)
+	}
+}
+
+func TestPromoPostRejectsURLs(t *testing.T) {
+	prod := PromoProduct{Name: "Trunc", Facts: []string{"short links"}}
+	angle := PromoAngle{ID: "utm", Audience: "marketers", Angle: "campaigns"}
+	w := &Writer{LLM: scriptLLM{`{"text":"Try https://trunc.site","hashtags":["Marketing","UTM","SaaS"]}`}}
+	if _, err := w.PromoPost(context.Background(), prod, angle); err == nil {
+		t.Fatal("URL in promo text should be rejected")
+	}
+	w = &Writer{LLM: scriptLLM{`{"text":"Which campaign worked?","hashtags":["Marketing","UTM","SaaS"]}`}}
+	if d, err := w.PromoPost(context.Background(), prod, angle); err != nil || len(d.Hashtags) != 3 {
+		t.Fatalf("d=%+v err=%v", d, err)
+	}
+}

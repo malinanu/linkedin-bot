@@ -41,6 +41,7 @@
     <input type="hidden" name="body" value="{{.Body}}">
     <input type="hidden" name="hashtags" value="{{join .Hashtags ","}}">
     <input type="hidden" name="project_id" value="{{.ProjectID}}">
+    <input type="hidden" name="promo_angle" value="{{.PromoAngle}}">
     <input type="hidden" name="article_url" value="{{.ArticleURL}}">
     <input type="hidden" name="article_title" value="{{.ArticleTitle}}">
     <input type="hidden" name="article_desc" value="{{.ArticleDesc}}">
@@ -52,7 +53,7 @@
     <button class="primary">Add to queue</button>
   </form>
   <form method="post" action="/preview" style="margin-top:12px">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="project" value="{{.ProjectID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="project" value="{{.ProjectID}}"><input type="hidden" name="angle" value="{{.PromoAngle}}">
     <button>Write another version</button>
   </form>
   {{end}}

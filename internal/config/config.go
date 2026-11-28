@@ -46,11 +46,14 @@ type Config struct {
 	PollTimes    []Clock
 	PollDays     map[time.Weekday]bool
 	PollDuration string
+	PromoTimes   []Clock
+	PromoDays    map[time.Weekday]bool // empty = no promo series
 
 	DraftLead   time.Duration // how long before a slot its draft is written
 	ReviewGrace time.Duration // how long an unapproved draft may sit past its slot before it expires
 
 	ProjectsFile    string
+	PromoFile       string
 	ImagesDir       string
 	RepeatProjects  bool
 	NewsFeeds       []string
@@ -130,15 +133,9 @@ func Load() (*Config, error) {
 	c.NewsTimes = parseClocks("NEWS_TIMES", "12:35")
 	c.PollTimes = parseClocks("POLL_TIMES", "15:20")
 
-	c.PollDays = map[time.Weekday]bool{}
-	for _, d := range list(env("POLL_DAYS", "TUE,FRI")) {
-		wd, ok := weekdays[strings.ToUpper(d[:min(3, len(d))])]
-		if !ok {
-			errs = append(errs, "POLL_DAYS: unknown day "+d)
-			continue
-		}
-		c.PollDays[wd] = true
-	}
+	c.PromoTimes = parseClocks("PROMO_TIMES", "10:15")
+	c.PollDays = parseDays("POLL_DAYS", "TUE,FRI", &errs)
+	c.PromoDays = parseDays("PROMO_DAYS", "WED,SAT", &errs)
 
 	c.DraftLead = envDuration("DRAFT_LEAD", 3*time.Hour, &errs)
 	c.ReviewGrace = envDuration("REVIEW_GRACE", 2*time.Hour, &errs)
@@ -175,6 +172,7 @@ func loadCommon(errs *[]string) *Config {
 		AnthropicModel:  env("ANTHROPIC_MODEL", "claude-haiku-5-5"),
 		PollDuration:    strings.ToUpper(env("POLL_DURATION", "THREE_DAYS")),
 		ProjectsFile:    env("PROJECTS_FILE", firstExisting("/app/data/projects.json", "data/projects.json")),
+		PromoFile:       env("PROMO_FILE", firstExisting("/app/data/promo.json", "data/promo.json")),
 		ImagesDir:       env("IMAGES_DIR", firstExisting("/app/data/images", "data/images")),
 		NewsFeeds:       list(env("NEWS_FEEDS", "https://hnrss.org/frontpage?points=150,https://techcrunch.com/feed/,https://www.theverge.com/rss/tech/index.xml,https://feeds.arstechnica.com/arstechnica/technology-lab,https://go.dev/blog/feed.atom")),
 		DefaultHashtags: list(env("DEFAULT_HASHTAGS", "")),
@@ -219,6 +217,24 @@ func (c *Config) MailEnabled() bool   { return c.SMTPHost != "" }
 var weekdays = map[string]time.Weekday{
 	"SUN": time.Sunday, "MON": time.Monday, "TUE": time.Tuesday, "WED": time.Wednesday,
 	"THU": time.Thursday, "FRI": time.Friday, "SAT": time.Saturday,
+}
+
+// parseDays reads a list like "TUE,FRI". "none" (or "off") turns that post type off.
+func parseDays(key, def string, errs *[]string) map[time.Weekday]bool {
+	out := map[time.Weekday]bool{}
+	v := env(key, def)
+	if strings.EqualFold(v, "none") || strings.EqualFold(v, "off") {
+		return out
+	}
+	for _, d := range list(v) {
+		wd, ok := weekdays[strings.ToUpper(d[:min(3, len(d))])]
+		if !ok {
+			*errs = append(*errs, key+": unknown day "+d)
+			continue
+		}
+		out[wd] = true
+	}
+	return out
 }
 
 func parseClock(s string) (Clock, error) {

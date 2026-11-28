@@ -157,6 +157,7 @@ const (
 	KindProject Kind = "project"
 	KindNews    Kind = "news"
 	KindPoll    Kind = "poll"
+	KindPromo   Kind = "promo"
 )
 
 type Status string
@@ -190,7 +191,8 @@ type Post struct {
 	Note         string
 	Attempts     int
 	PublishNow   bool
-	Manual       bool // added by hand / from a preview / rescheduled: not tied to a schedule slot
+	Manual       bool   // added by hand / from a preview / rescheduled: not tied to a schedule slot
+	PromoAngle   string // promo posts: which angle of promo.json it was written from
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	PublishedAt  *time.Time
@@ -198,14 +200,14 @@ type Post struct {
 
 const postCols = `id, kind, status, scheduled_at, body, hashtags, COALESCE(project_id,''), COALESCE(image_file,''), image_alt,
 	COALESCE(article_url,''), article_title, article_desc, poll_question, poll_options, poll_duration,
-	COALESCE(linkedin_urn,''), note, attempts, publish_now, manual, created_at, updated_at, published_at`
+	COALESCE(linkedin_urn,''), note, attempts, publish_now, manual, COALESCE(promo_angle,''), created_at, updated_at, published_at`
 
 func scanPost(row pgx.Row) (*Post, error) {
 	var p Post
 	var tags, opts []byte
 	err := row.Scan(&p.ID, &p.Kind, &p.Status, &p.ScheduledAt, &p.Body, &tags, &p.ProjectID, &p.ImageFile, &p.ImageAlt,
 		&p.ArticleURL, &p.ArticleTitle, &p.ArticleDesc, &p.PollQuestion, &opts, &p.PollDuration,
-		&p.LinkedInURN, &p.Note, &p.Attempts, &p.PublishNow, &p.Manual, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
+		&p.LinkedInURN, &p.Note, &p.Attempts, &p.PublishNow, &p.Manual, &p.PromoAngle, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -249,12 +251,12 @@ func (s *Store) InsertPost(ctx context.Context, p *Post) (bool, error) {
 	opts, _ := json.Marshal(nonNil(p.PollOptions))
 	err := s.db.QueryRow(ctx, `
 		INSERT INTO posts (kind, status, scheduled_at, body, hashtags, project_id, image_file, image_alt,
-			article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+			article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual, promo_angle)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		ON CONFLICT (kind, scheduled_at) WHERE NOT manual DO NOTHING
 		RETURNING id`,
 		p.Kind, p.Status, p.ScheduledAt, p.Body, tags, nullIfEmpty(p.ProjectID), nullIfEmpty(p.ImageFile), p.ImageAlt,
-		nullIfEmpty(p.ArticleURL), p.ArticleTitle, p.ArticleDesc, p.PollQuestion, opts, p.PollDuration, p.Note, p.Manual).Scan(&p.ID)
+		nullIfEmpty(p.ArticleURL), p.ArticleTitle, p.ArticleDesc, p.PollQuestion, opts, p.PollDuration, p.Note, p.Manual, nullIfEmpty(p.PromoAngle)).Scan(&p.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -423,10 +425,10 @@ func (s *Store) Reschedule(ctx context.Context, id int64, at time.Time, approve 
 		}
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO posts (kind, status, scheduled_at, body, hashtags, project_id, image_file, image_alt,
-				article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual)
+				article_url, article_title, article_desc, poll_question, poll_options, poll_duration, note, manual, promo_angle)
 			SELECT kind, $2, $3, body, hashtags, project_id, image_file, image_alt,
 				article_url, article_title, article_desc, poll_question, poll_options, poll_duration,
-				'rescheduled from #' || id, true
+				'rescheduled from #' || id, true, promo_angle
 			FROM posts WHERE id=$1
 			RETURNING id`, id, status, at).Scan(&newID); err != nil {
 			return err
@@ -466,6 +468,26 @@ func (s *Store) ListQueue(ctx context.Context) ([]*Post, error) {
 func (s *Store) ListHistory(ctx context.Context, limit int) ([]*Post, error) {
 	return s.queryPosts(ctx, `SELECT `+postCols+` FROM posts WHERE status IN ('published','skipped','expired')
 		ORDER BY COALESCE(published_at, updated_at) DESC LIMIT $1`, limit)
+}
+
+// PromoAngleLastUsed maps promo angle IDs to the latest time a queued or published post used them.
+func (s *Store) PromoAngleLastUsed(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := s.db.Query(ctx, `SELECT promo_angle, max(scheduled_at) FROM posts
+		WHERE kind='promo' AND promo_angle IS NOT NULL AND status IN ('draft','approved','published') GROUP BY promo_angle`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var t time.Time
+		if err := rows.Scan(&id, &t); err != nil {
+			return nil, err
+		}
+		out[id] = t
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) RecentPollQuestions(ctx context.Context, n int) ([]string, error) {

@@ -34,6 +34,7 @@ type Writer interface {
 	ProjectPost(ctx context.Context, p content.Project) (*content.Draft, error)
 	NewsPost(ctx context.Context, items []content.NewsItem) (*content.Draft, error)
 	Poll(ctx context.Context, headlines, recent []string) (*content.Draft, error)
+	PromoPost(ctx context.Context, p content.PromoProduct, a content.PromoAngle) (*content.Draft, error)
 }
 
 type NewsFetcher func(ctx context.Context) ([]content.NewsItem, []error)
@@ -47,6 +48,7 @@ type Bot struct {
 	Notify   notify.Notifier
 	Log      *slog.Logger
 	Projects []content.Project
+	Promo    *content.Promo // nil = no promo series
 	Now      func() time.Time
 
 	tick    sync.Mutex
@@ -58,6 +60,7 @@ type Slot struct {
 	Kind      store.Kind
 	At        time.Time
 	ProjectID string // manual project posts only: write about this project instead of the next in rotation
+	Angle     string // manual promo posts only: write from this angle instead of the next in rotation
 }
 
 func (s Slot) key() string { return string(s.Kind) + "@" + s.At.UTC().Format(time.RFC3339) }
@@ -80,6 +83,9 @@ func Slots(cfg *config.Config, from, to time.Time) []Slot {
 		add(store.KindNews, cfg.NewsTimes)
 		if cfg.PollDays[day.Weekday()] {
 			add(store.KindPoll, cfg.PollTimes)
+		}
+		if cfg.PromoDays[day.Weekday()] {
+			add(store.KindPromo, cfg.PromoTimes)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
@@ -240,8 +246,71 @@ func (b *Bot) Draft(ctx context.Context, s Slot) (*store.Post, error) {
 		}
 		p.Body, p.Hashtags = d.Text, d.Hashtags
 		p.PollQuestion, p.PollOptions, p.PollDuration = d.Question, d.Options, b.Cfg.PollDuration
+
+	case store.KindPromo:
+		if b.Promo == nil {
+			p.Status, p.Note = store.StatusSkipped, "promo series is off (no promo.json)"
+			return p, nil
+		}
+		a, err := b.promoAngle(ctx, s.Angle)
+		if err != nil {
+			return nil, err
+		}
+		if err := b.checkImage(b.Promo.Product.Image); err != nil {
+			return nil, err
+		}
+		d, err := b.Writer.PromoPost(ctx, b.Promo.Product, *a)
+		if err != nil {
+			return nil, err
+		}
+		p.Body, p.Hashtags = d.Text, d.Hashtags
+		b.applyPromo(p, a)
 	}
 	return p, nil
+}
+
+// promoAngle returns the named angle, or the least recently used one (never-used first, in file order).
+func (b *Bot) promoAngle(ctx context.Context, id string) (*content.PromoAngle, error) {
+	if b.Promo == nil {
+		return nil, errors.New("promo posts are off: no promo.json")
+	}
+	if id != "" {
+		a, ok := b.Promo.Angle(id)
+		if !ok {
+			return nil, fmt.Errorf("no promo angle with id %q", id)
+		}
+		return a, nil
+	}
+	last := map[string]time.Time{}
+	if b.Store != nil {
+		var err error
+		if last, err = b.Store.PromoAngleLastUsed(ctx); err != nil {
+			return nil, err
+		}
+	}
+	pick := &b.Promo.Angles[0]
+	for i := range b.Promo.Angles {
+		if a := &b.Promo.Angles[i]; last[a.ID].Before(last[pick.ID]) {
+			pick = a
+		}
+	}
+	return pick, nil
+}
+
+func (b *Bot) applyPromo(p *store.Post, a *content.PromoAngle) {
+	pr := b.Promo.Product
+	p.PromoAngle, p.ImageFile, p.ArticleURL = a.ID, pr.Image, pr.Link
+	p.ImageAlt = firstNonEmpty(pr.ImageAlt, pr.Name+": "+pr.Tagline)
+}
+
+func (b *Bot) checkImage(name string) error {
+	if name == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(b.Cfg.ImagesDir, name)); err != nil {
+		return fmt.Errorf("image %s: %w", name, err)
+	}
+	return nil
 }
 
 func (b *Bot) nextProject(ctx context.Context) (*content.Project, error) {
@@ -319,7 +388,7 @@ func (b *Bot) Regenerate(ctx context.Context, id int64) error {
 	}
 	// Write the replacement first, so a model error (busy, quota) never loses the existing draft.
 	// Project posts are rewritten about the same project.
-	slot := Slot{Kind: old.Kind, At: old.ScheduledAt, ProjectID: old.ProjectID}
+	slot := Slot{Kind: old.Kind, At: old.ScheduledAt, ProjectID: old.ProjectID, Angle: old.PromoAngle}
 	p, err := b.Draft(ctx, slot)
 	if err != nil {
 		return err
@@ -380,17 +449,31 @@ func (b *Bot) publishDue(ctx context.Context, now time.Time) {
 // Commentary renders a post's final text in LinkedIn's Little Text Format.
 func Commentary(p *store.Post) string {
 	out := linkedin.EscapeText(strings.TrimSpace(p.Body))
-	if p.Kind == store.KindProject && p.ArticleURL != "" {
+	if label := linkLabel(p); label != "" {
 		link := p.ArticleURL
 		if strings.ContainsAny(link, `\|{}@[]()<>#*_~`) {
 			link = linkedin.EscapeText(link)
 		}
-		out += "\n\nLive: " + link
+		out += "\n\n" + label + " " + link
 	}
 	if tags := linkedin.RenderHashtags(p.Hashtags); tags != "" {
 		out += "\n\n" + tags
 	}
 	return out
+}
+
+// linkLabel is the line added before the link of project ("Live:") and promo ("Try it:") posts.
+func linkLabel(p *store.Post) string {
+	if p.ArticleURL == "" {
+		return ""
+	}
+	switch p.Kind {
+	case store.KindProject:
+		return "Live:"
+	case store.KindPromo:
+		return "Try it:"
+	}
+	return ""
 }
 
 func (b *Bot) publish(ctx context.Context, acct *store.Account, p *store.Post) (string, error) {
@@ -404,7 +487,7 @@ func (b *Bot) publish(ctx context.Context, acct *store.Account, p *store.Post) (
 	}
 	var c *linkedin.Content
 	switch p.Kind {
-	case store.KindProject:
+	case store.KindProject, store.KindPromo:
 		if p.ImageFile != "" {
 			data, err := os.ReadFile(filepath.Join(b.Cfg.ImagesDir, p.ImageFile))
 			if err != nil {

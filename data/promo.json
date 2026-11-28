@@ -1,0 +1,103 @@
+{
+  "product": {
+    "name": "Trunc",
+    "tagline": "Short links, dynamic QR, vCards and real-time click analytics",
+    "link": "https://trunc.site",
+    "image": "01-trunc.jpg",
+    "image_alt": "Trunc: Short links, dynamic QR, vCards and real-time click analytics",
+    "facts": [
+      "Trunc is a link management platform I designed, built and run as a solo founder (3logiq).",
+      "It turns long URLs into short links, including branded short links on your own custom domain.",
+      "It generates dynamic QR codes and digital vCards / bio pages.",
+      "Every click is tracked in real time: location, device and referrer.",
+      "Links can be password-protected or set to expire, and UTM tags can be added to links.",
+      "Destination URLs are screened for malware (VirusTotal) before people are sent there.",
+      "It has paid subscription plans (billing through Polar.sh).",
+      "Built with Go (Gin), PostgreSQL, Redis and Next.js, self-hosted on my own server."
+    ]
+  },
+  "angles": [
+    {
+      "id": "utm-campaigns",
+      "audience": "marketers and agencies",
+      "angle": "Knowing which campaign, post or channel actually drove the clicks, instead of guessing.",
+      "facts": [
+        "UTM tags can be added to a link when it is created.",
+        "Each click shows location, device and referrer in real time."
+      ]
+    },
+    {
+      "id": "branded-domains",
+      "audience": "marketers and agencies",
+      "angle": "Branded short links on your own domain look trustworthy and keep your brand in every share, unlike random generic short links.",
+      "facts": [
+        "Short links can use your own custom domain.",
+        "Clicks on branded links are tracked like any other Trunc link: location, device, referrer."
+      ]
+    },
+    {
+      "id": "expiring-links",
+      "audience": "marketers and agencies",
+      "angle": "Limited-time offers and private previews: links that stop working when the offer ends, or need a password.",
+      "facts": [
+        "Links can be set to expire.",
+        "Links can be password-protected."
+      ]
+    },
+    {
+      "id": "qr-print",
+      "audience": "small businesses",
+      "angle": "QR codes on menus, flyers, posters and packaging, and finally seeing whether anyone scans them.",
+      "facts": [
+        "Trunc generates dynamic QR codes.",
+        "Scans and clicks show location, device and referrer in real time."
+      ]
+    },
+    {
+      "id": "digital-vcard",
+      "audience": "small businesses",
+      "angle": "A digital vCard instead of a stack of paper business cards: one link or QR code with your contact details.",
+      "facts": [
+        "Trunc creates digital vCards.",
+        "A vCard can be shared as a short link or a QR code."
+      ]
+    },
+    {
+      "id": "link-safety",
+      "audience": "small businesses and marketers",
+      "angle": "Short links are a common way to hide scam and malware links; how a link platform should protect the people who click.",
+      "facts": [
+        "Destination URLs are screened for malware with VirusTotal.",
+        "I ran a full black-box security audit on Trunc and used the findings to harden it."
+      ]
+    },
+    {
+      "id": "bio-page",
+      "audience": "creators",
+      "angle": "One link in your bio that holds everything: your latest video, shop, booking page and socials.",
+      "facts": [
+        "Trunc creates bio pages.",
+        "Clicks show which device, location and referrer they came from."
+      ]
+    },
+    {
+      "id": "creator-socials",
+      "audience": "creators",
+      "angle": "Posting the same link on several platforms and seeing which platform actually sends people.",
+      "facts": [
+        "Each click records its referrer, so you can see which platform it came from.",
+        "Clicks also show location and device, in real time."
+      ]
+    },
+    {
+      "id": "why-i-built-it",
+      "audience": "founders and builders",
+      "angle": "Why I built my own link platform as a solo founder, and what it does today.",
+      "facts": [
+        "I designed, built and run Trunc on my own.",
+        "Go (Gin) API, PostgreSQL, Redis, Next.js, self-hosted on my own server.",
+        "Short links, custom domains, dynamic QR, vCards, bio pages and real-time click analytics."
+      ]
+    }
+  ]
+}

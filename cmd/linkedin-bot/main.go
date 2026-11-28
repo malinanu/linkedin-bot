@@ -2,7 +2,8 @@
 //
 //	linkedin-bot                      run the scheduler and admin page
 //	linkedin-bot preview [what] [id]  write sample posts to stdout; nothing is saved or posted
-//	                                  what = all | project | news | poll  (id = project id, optional)
+//	                                  what = all | project | news | poll | promo
+//	                                  (id = project id or promo angle id, optional)
 package main
 
 import (
@@ -86,6 +87,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	promo, err := content.LoadPromo(cfg.PromoFile)
+	if err != nil {
+		return err
+	}
 
 	var notifier notify.Notifier = notify.Log{L: log}
 	if cfg.MailEnabled() {
@@ -96,7 +101,7 @@ func run(log *slog.Logger) error {
 	writer, model := newWriter(cfg)
 	b := &bot.Bot{
 		Cfg: cfg, Store: st, LinkedIn: li, Writer: writer, Notify: notifier, Log: log,
-		Projects: projects, Now: time.Now, News: newsFetcher(cfg),
+		Projects: projects, Promo: promo, Now: time.Now, News: newsFetcher(cfg),
 	}
 
 	srv := &http.Server{
@@ -133,9 +138,13 @@ func preview(args []string) error {
 	if err != nil {
 		return err
 	}
+	promo, err := content.LoadPromo(cfg.PromoFile)
+	if err != nil {
+		return err
+	}
 	writer, model := newWriter(cfg)
 	b := &bot.Bot{
-		Cfg: cfg, Writer: writer, Projects: projects, Now: time.Now, News: newsFetcher(cfg),
+		Cfg: cfg, Writer: writer, Projects: projects, Promo: promo, Now: time.Now, News: newsFetcher(cfg),
 		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 	}
 
@@ -149,6 +158,9 @@ func preview(args []string) error {
 	kinds := []store.Kind{store.Kind(what)}
 	if what == "all" {
 		kinds = []store.Kind{store.KindProject, store.KindNews, store.KindPoll}
+		if promo != nil {
+			kinds = append(kinds, store.KindPromo)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -166,6 +178,9 @@ func preview(args []string) error {
 		}
 		if p.ProjectID != "" {
 			fmt.Printf("[project: %s · image: %s]\n\n", p.ProjectID, p.ImageFile)
+		}
+		if p.PromoAngle != "" {
+			fmt.Printf("[angle: %s · image: %s]\n\n", p.PromoAngle, p.ImageFile)
 		}
 		fmt.Println(bot.PlainText(p))
 		if p.Kind == store.KindPoll {
