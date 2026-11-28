@@ -46,11 +46,21 @@ func main() {
 }
 
 func newWriter(cfg *config.Config) (*content.Writer, llm.Completer) {
-	g := llm.NewGemini(cfg.GeminiKey, cfg.GeminiModel)
-	if u := os.Getenv("GEMINI_BASE_URL"); u != "" { // for tests and proxies
-		g.BaseURL = strings.TrimRight(u, "/")
+	gemini := func(model string) llm.Completer {
+		g := llm.NewGemini(cfg.GeminiKey, model)
+		if u := os.Getenv("GEMINI_BASE_URL"); u != "" { // for tests and proxies
+			g.BaseURL = strings.TrimRight(u, "/")
+		}
+		return g
 	}
-	var c llm.Completer = g
+	// Each Gemini model has its own free-tier quota: when one runs out, the next one writes the post.
+	chain := []llm.Completer{gemini(cfg.GeminiModel)}
+	for _, m := range cfg.GeminiFallback {
+		if m != cfg.GeminiModel {
+			chain = append(chain, gemini(m))
+		}
+	}
+	var c llm.Completer = &llm.Fallback{Models: chain, Cooldown: 30 * time.Minute}
 	if cfg.LLMProvider == "anthropic" {
 		c = llm.NewAnthropic(cfg.AnthropicKey, cfg.AnthropicModel)
 	}

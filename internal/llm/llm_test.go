@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJSONRetriesOnInvalidWithAnthropic(t *testing.T) {
@@ -114,5 +115,59 @@ func TestGeminiErrors(t *testing.T) {
 		} else if strings.ContainsAny(err.Error(), "{}") {
 			t.Errorf("%s: raw JSON leaked into error: %v", key, err)
 		}
+	}
+}
+
+type stubModel struct {
+	name  string
+	err   error
+	calls int
+}
+
+func (s *stubModel) Name() string { return s.name }
+func (s *stubModel) Complete(context.Context, string, []string, int, bool) (string, error) {
+	s.calls++
+	if s.err != nil {
+		return "", s.err
+	}
+	return `{"ok":true}`, nil
+}
+
+func TestFallbackMovesOnWhenQuotaIsUsedUp(t *testing.T) {
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	a := &stubModel{name: "A", err: &APIError{Provider: "Gemini", Status: 429}}
+	b := &stubModel{name: "B"}
+	f := &Fallback{Models: []Completer{a, b}, Cooldown: 30 * time.Minute, Now: func() time.Time { return now }}
+	if out, err := f.Complete(context.Background(), "", []string{"x"}, 10, true); err != nil || out == "" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+	// A ran out of quota: the next call skips it during the cooldown...
+	f.Complete(context.Background(), "", []string{"x"}, 10, true)
+	if a.calls != 1 || b.calls != 2 {
+		t.Fatalf("calls a=%d b=%d", a.calls, b.calls)
+	}
+	// ...and tries it first again afterwards.
+	now = now.Add(31 * time.Minute)
+	f.Complete(context.Background(), "", []string{"x"}, 10, true)
+	if a.calls != 2 {
+		t.Fatalf("A not retried after cooldown: %d", a.calls)
+	}
+}
+
+func TestFallbackStopsOnOtherErrors(t *testing.T) {
+	a := &stubModel{name: "A", err: &APIError{Provider: "Gemini", Status: 401}}
+	b := &stubModel{name: "B"}
+	f := &Fallback{Models: []Completer{a, b}}
+	if _, err := f.Complete(context.Background(), "", []string{"x"}, 10, true); err == nil || b.calls != 0 {
+		t.Fatalf("a bad key must not fall back: err=%v b=%d", err, b.calls)
+	}
+	all := &Fallback{Models: []Completer{
+		&stubModel{name: "A", err: &APIError{Provider: "Gemini", Status: 429}},
+		&stubModel{name: "B", err: &APIError{Provider: "Gemini", Status: 503}},
+	}}
+	_, err := all.Complete(context.Background(), "", []string{"x"}, 10, true)
+	var api *APIError
+	if !errors.As(err, &api) || api.Status != 429 || !strings.Contains(err.Error(), "Tried: A, B.") {
+		t.Fatalf("all failed: %v", err)
 	}
 }

@@ -34,6 +34,7 @@ type Config struct {
 	LLMProvider    string // gemini | anthropic
 	GeminiKey      string
 	GeminiModel    string
+	GeminiFallback []string // tried in order when GeminiModel is out of quota, busy or unknown
 	AnthropicKey   string
 	AnthropicModel string
 
@@ -168,6 +169,7 @@ func loadCommon(errs *[]string) *Config {
 		LLMProvider:     strings.ToLower(env("LLM_PROVIDER", "gemini")),
 		GeminiKey:       env("GEMINI_API_KEY", ""),
 		GeminiModel:     env("GEMINI_MODEL", "gemini-3.7-flash"),
+		GeminiFallback:  fallbackList(env("GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite")),
 		AnthropicKey:    env("ANTHROPIC_API_KEY", ""),
 		AnthropicModel:  env("ANTHROPIC_MODEL", "claude-haiku-5-5"),
 		PollDuration:    strings.ToUpper(env("POLL_DURATION", "THREE_DAYS")),
@@ -271,6 +273,14 @@ func envDuration(k string, def time.Duration, errs *[]string) time.Duration {
 		return def
 	}
 	return d
+}
+
+// fallbackList is list(), except "none" (or "off") means no fallback models.
+func fallbackList(s string) []string {
+	if strings.EqualFold(s, "none") || strings.EqualFold(s, "off") {
+		return nil
+	}
+	return list(s)
 }
 
 func list(s string) []string {
