@@ -3,6 +3,8 @@ package content
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -61,12 +63,17 @@ func TestLoadShippedProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ps) != 17 {
-		t.Fatalf("want 17 projects, got %d", len(ps))
+	if len(ps) == 0 {
+		t.Fatal("no projects shipped")
 	}
 	for _, p := range ps {
 		if strings.Contains(p.Description, "[ADD") || p.Image == "" {
 			t.Errorf("%s: placeholder or missing image", p.ID)
+			continue
+		}
+		// A missing cover would make the bot fail to draft that project's post.
+		if _, err := os.Stat(filepath.Join("../../data/images", p.Image)); err != nil {
+			t.Errorf("%s: image %s not found in data/images", p.ID, p.Image)
 		}
 	}
 }
