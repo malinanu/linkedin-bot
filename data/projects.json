@@ -38,6 +38,25 @@
     ]
   },
   {
+    "id": "lanyard",
+    "name": "Lanyard — Phone-to-Computer Remote",
+    "tagline": "Your phone as a media remote, touchpad, keyboard and file sender for your computer",
+    "status": "Live · ongoing",
+    "ongoing": true,
+    "associated_with": "3logiq",
+    "link": "https://lanyard.3logiq.com",
+    "image": "19-lanyard.jpg",
+    "image_alt": "Lanyard: your phone as a media remote, touchpad, keyboard and file sender for your computer",
+    "description": "Lanyard ties your phone to your computer: a media remote, touchpad, keyboard and file sender that works over your own Wi-Fi, with no account, no cloud and no cost. It runs on Windows, macOS and Linux, with an Android app (an iPhone app is in preparation; iPhone works today through the browser).\n\nWhy I built it:\n• I wanted to pause, skip and change the volume on my computer from the sofa without getting up\n• The remote apps I found wanted accounts, cloud relays or ads; I wanted one where nothing leaves the home network\n• It was a chance to build a real cross-platform product in Rust (desktop) and Flutter (phone)\n\nWhat I built:\n• A Rust desktop agent for Windows, macOS and Linux: reads the media player (Windows media session, Linux MPRIS), drives mouse and keyboard, tray icon and a local dashboard\n• A Flutter phone app for Android and iOS, plus a native Kotlin Android app with a Bluetooth mode that works as a keyboard and media remote for any computer with nothing installed\n• Send files of any size directly between phone and computer over encrypted WebRTC, built on the open-source FileSync project\n• Pairing by QR code: each new phone must be approved on the computer, gets its own device key, and talks to the computer over HTTPS with a pinned certificate, so others on the same Wi-Fi can't read or change the traffic\n• CI that tests and builds every platform (Windows installer, macOS disk image, Linux packages, Android APK) and publishes releases to the website",
+    "skills": [
+      "Rust",
+      "Flutter",
+      "Kotlin",
+      "WebRTC",
+      "Cross-platform Development"
+    ]
+  },
+  {
     "id": "frostvale",
     "name": "Frostvale — Open-World Christmas Web Game",
     "tagline": "Explore a snowy village and win six festive mini-games, right in the browser",
