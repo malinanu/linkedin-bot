@@ -23,12 +23,14 @@ func (b *Bot) Preview(ctx context.Context, kind store.Kind, id string) (*store.P
 		if err != nil {
 			return nil, err
 		}
+		if err := b.applyProject(ctx, p, proj, ""); err != nil {
+			return nil, err
+		}
 		d, err := b.Writer.ProjectPost(ctx, *proj)
 		if err != nil {
 			return nil, err
 		}
-		p.Body, p.Hashtags, p.ProjectID = d.Text, d.Hashtags, proj.ID
-		p.ImageFile, p.ImageAlt, p.ArticleURL = proj.Image, firstNonEmpty(proj.ImageAlt, proj.Name), proj.Link
+		p.Body, p.Hashtags = d.Text, d.Hashtags
 
 	case store.KindNews:
 		items, _ := b.News(ctx)
@@ -80,12 +82,14 @@ func (b *Bot) Preview(ctx context.Context, kind store.Kind, id string) (*store.P
 		if err != nil {
 			return nil, err
 		}
+		if err := b.applyPromo(ctx, p, a, ""); err != nil {
+			return nil, err
+		}
 		d, err := b.Writer.PromoPost(ctx, b.Promo.Product, *a)
 		if err != nil {
 			return nil, err
 		}
 		p.Body, p.Hashtags = d.Text, d.Hashtags
-		b.applyPromo(p, a)
 	default:
 		return nil, fmt.Errorf("unknown post type %q (use project, news, poll or promo)", kind)
 	}

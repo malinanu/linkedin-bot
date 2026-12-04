@@ -88,13 +88,17 @@ func (b *Bot) AddBlank(ctx context.Context, kind store.Kind, id string, at time.
 		if err != nil {
 			return nil, err
 		}
-		b.applyProject(p, proj)
+		if err := b.applyProject(ctx, p, proj, ""); err != nil {
+			return nil, err
+		}
 	case store.KindPromo:
 		a, err := b.promoAngle(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		b.applyPromo(p, a)
+		if err := b.applyPromo(ctx, p, a, ""); err != nil {
+			return nil, err
+		}
 	case store.KindPoll:
 		p.PollDuration = b.Cfg.PollDuration
 	case store.KindNews:
@@ -108,13 +112,15 @@ func (b *Bot) AddBlank(ctx context.Context, kind store.Kind, id string, at time.
 }
 
 // AddFromPreview queues a post exactly as the preview page showed it (no second model call).
-// Images and links of project posts are looked up again from projects.json, never taken from the form.
+// Images and links come from projects.json / promo.json. The form's image is kept only if it is one of
+// that project's or angle's own images (so the preview's cover stays); anything else is ignored.
 func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) error {
 	if err := b.checkManualTime(p.ScheduledAt); err != nil {
 		return err
 	}
 	p.Body = strings.TrimSpace(p.Body)
 	p.Manual, p.Status, p.Note = true, b.manualStatus(approve), "from preview"
+	shown := p.ImageFile
 	p.ImageFile, p.ImageAlt = "", ""
 	switch p.Kind {
 	case store.KindProject:
@@ -122,7 +128,9 @@ func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) e
 		if err != nil {
 			return err
 		}
-		b.applyProject(p, proj)
+		if err := b.applyProject(ctx, p, proj, shown); err != nil {
+			return err
+		}
 		p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions, p.PromoAngle = "", "", "", nil, ""
 	case store.KindPromo:
 		// Image and link come from promo.json; an unknown angle is refused.
@@ -133,7 +141,9 @@ func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) e
 		if err != nil {
 			return err
 		}
-		b.applyPromo(p, a)
+		if err := b.applyPromo(ctx, p, a, shown); err != nil {
+			return err
+		}
 		p.ProjectID, p.ArticleTitle, p.ArticleDesc, p.PollQuestion, p.PollOptions = "", "", "", "", nil
 	case store.KindNews:
 		if p.ArticleURL != "" {
@@ -161,9 +171,4 @@ func (b *Bot) AddFromPreview(ctx context.Context, p *store.Post, approve bool) e
 	}
 	_, err := b.Store.InsertPost(ctx, p)
 	return err
-}
-
-func (b *Bot) applyProject(p *store.Post, proj *content.Project) {
-	p.ProjectID, p.ImageFile, p.ArticleURL = proj.ID, proj.Image, proj.Link
-	p.ImageAlt = firstNonEmpty(proj.ImageAlt, proj.Name+": "+proj.Tagline)
 }

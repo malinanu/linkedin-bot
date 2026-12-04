@@ -401,13 +401,13 @@ func (s *Server) fromPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := &store.Post{
-		Kind:        store.Kind(r.PostFormValue("kind")),
-		ScheduledAt: at,
-		Body:        strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
-		Hashtags:    splitHashtags(r.PostFormValue("hashtags")),
-		ProjectID:   r.PostFormValue("project_id"),
-		PromoAngle:  r.PostFormValue("promo_angle"),
-
+		Kind:         store.Kind(r.PostFormValue("kind")),
+		ScheduledAt:  at,
+		Body:         strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
+		Hashtags:     splitHashtags(r.PostFormValue("hashtags")),
+		ProjectID:    r.PostFormValue("project_id"),
+		PromoAngle:   r.PostFormValue("promo_angle"),
+		ImageFile:    r.PostFormValue("image_file"), // kept only if it is one of that project's or angle's images
 		ArticleURL:   strings.TrimSpace(r.PostFormValue("article_url")),
 		ArticleTitle: strings.TrimSpace(r.PostFormValue("article_title")),
 		ArticleDesc:  strings.TrimSpace(r.PostFormValue("article_desc")),

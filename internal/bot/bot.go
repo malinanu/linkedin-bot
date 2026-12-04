@@ -186,17 +186,15 @@ func (b *Bot) Draft(ctx context.Context, s Slot) (*store.Post, error) {
 			p.Status, p.Note = store.StatusSkipped, "all projects posted (set REPEAT_PROJECTS=true to cycle again)"
 			return p, nil
 		}
-		if proj.Image != "" {
-			if _, err := os.Stat(filepath.Join(b.Cfg.ImagesDir, proj.Image)); err != nil {
-				return nil, fmt.Errorf("project %s image: %w", proj.ID, err)
-			}
+		// Pick (and check) the image before the model call, so a missing file costs no quota.
+		if err := b.applyProject(ctx, p, proj, ""); err != nil {
+			return nil, fmt.Errorf("project %s: %w", proj.ID, err)
 		}
 		d, err := b.Writer.ProjectPost(ctx, *proj)
 		if err != nil {
 			return nil, err
 		}
-		p.Body, p.Hashtags, p.ProjectID = d.Text, d.Hashtags, proj.ID
-		p.ImageFile, p.ImageAlt, p.ArticleURL = proj.Image, firstNonEmpty(proj.ImageAlt, proj.Name+": "+proj.Tagline), proj.Link
+		p.Body, p.Hashtags = d.Text, d.Hashtags
 
 	case store.KindNews:
 		items, errs := b.News(ctx)
@@ -256,7 +254,7 @@ func (b *Bot) Draft(ctx context.Context, s Slot) (*store.Post, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := b.checkImage(b.Promo.Product.Image); err != nil {
+		if err := b.applyPromo(ctx, p, a, ""); err != nil {
 			return nil, err
 		}
 		d, err := b.Writer.PromoPost(ctx, b.Promo.Product, *a)
@@ -264,7 +262,6 @@ func (b *Bot) Draft(ctx context.Context, s Slot) (*store.Post, error) {
 			return nil, err
 		}
 		p.Body, p.Hashtags = d.Text, d.Hashtags
-		b.applyPromo(p, a)
 	}
 	return p, nil
 }
@@ -295,12 +292,6 @@ func (b *Bot) promoAngle(ctx context.Context, id string) (*content.PromoAngle, e
 		}
 	}
 	return pick, nil
-}
-
-func (b *Bot) applyPromo(p *store.Post, a *content.PromoAngle) {
-	pr := b.Promo.Product
-	p.PromoAngle, p.ImageFile, p.ArticleURL = a.ID, pr.Image, pr.Link
-	p.ImageAlt = firstNonEmpty(pr.ImageAlt, pr.Name+": "+pr.Tagline)
 }
 
 func (b *Bot) checkImage(name string) error {
@@ -438,7 +429,7 @@ func (b *Bot) publishDue(ctx context.Context, now time.Time) {
 			final = false
 		}
 		b.Log.Error("publish failed", "id", p.ID, "kind", p.Kind, "attempt", p.Attempts+1, "final", final, "err", err)
-		_ = b.Store.MarkAttemptFailed(ctx, p.ID, err.Error(), final)
+		_ = b.Store.MarkAttemptFailed(ctx, p.ID, err.Error(), final, now)
 		if final || linkedin.IsAuthError(err) {
 			b.Notify.Notify(ctx, fmt.Sprintf("Publishing a %s post failed", p.Kind),
 				fmt.Sprintf("Post #%d (%s) could not be published:\n\n%v\n\nOpen %s/ to retry or edit it.", p.ID, b.localTime(p.ScheduledAt), err, b.Cfg.BaseURL))

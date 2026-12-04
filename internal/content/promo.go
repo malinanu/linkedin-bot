@@ -28,6 +28,16 @@ type PromoAngle struct {
 	Audience string   `json:"audience"`
 	Angle    string   `json:"angle"`
 	Facts    []string `json:"facts"`
+	Images   []string `json:"images,omitempty"` // covers for this angle; none = the product image
+	ImageAlt string   `json:"image_alt,omitempty"`
+}
+
+// AllImages lists the angle's covers, or the product image if it has none.
+func (a PromoAngle) AllImages(p PromoProduct) []string {
+	if imgs := imageList(a.Images); len(imgs) > 0 {
+		return imgs
+	}
+	return imageList([]string{p.Image})
 }
 
 // Angle finds an angle by ID.
@@ -71,6 +81,9 @@ func LoadPromo(path string) (*Promo, error) {
 			return nil, fmt.Errorf("promo: duplicate angle id %q", a.ID)
 		}
 		seen[a.ID] = true
+		if err := checkImageNames("promo: angle "+a.ID, a.AllImages(p.Product)); err != nil {
+			return nil, err
+		}
 	}
 	return &p, nil
 }

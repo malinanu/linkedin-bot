@@ -356,12 +356,14 @@ func (s *Store) MarkPublished(ctx context.Context, id int64, urn string) error {
 	return err
 }
 
-func (s *Store) MarkAttemptFailed(ctx context.Context, id int64, note string, final bool) error {
+// MarkAttemptFailed records a failed publish at `at` (the bot's clock, which DuePosts' retry backoff
+// is measured against, so the two never disagree).
+func (s *Store) MarkAttemptFailed(ctx context.Context, id int64, note string, final bool, at time.Time) error {
 	status := StatusApproved
 	if final {
 		status = StatusFailed
 	}
-	_, err := s.db.Exec(ctx, `UPDATE posts SET status=$2, note=$3, attempts=attempts+1, updated_at=now() WHERE id=$1`, id, status, truncate(note, 1000))
+	_, err := s.db.Exec(ctx, `UPDATE posts SET status=$2, note=$3, attempts=attempts+1, updated_at=$4 WHERE id=$1`, id, status, truncate(note, 1000), at)
 	return err
 }
 
@@ -468,6 +470,26 @@ func (s *Store) ListQueue(ctx context.Context) ([]*Post, error) {
 func (s *Store) ListHistory(ctx context.Context, limit int) ([]*Post, error) {
 	return s.queryPosts(ctx, `SELECT `+postCols+` FROM posts WHERE status IN ('published','skipped','expired')
 		ORDER BY COALESCE(published_at, updated_at) DESC LIMIT $1`, limit)
+}
+
+// ImageLastUsed maps image files to the latest time a queued or published post used them.
+func (s *Store) ImageLastUsed(ctx context.Context, files []string) (map[string]time.Time, error) {
+	rows, err := s.db.Query(ctx, `SELECT image_file, max(scheduled_at) FROM posts
+		WHERE image_file = ANY($1) AND status IN ('draft','approved','published') GROUP BY image_file`, files)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var f string
+		var t time.Time
+		if err := rows.Scan(&f, &t); err != nil {
+			return nil, err
+		}
+		out[f] = t
+	}
+	return out, rows.Err()
 }
 
 // PromoAngleLastUsed maps promo angle IDs to the latest time a queued or published post used them.

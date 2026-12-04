@@ -2,6 +2,8 @@ package bot
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +127,62 @@ func TestPromoOffWithoutFile(t *testing.T) {
 	}
 	if err := b.AddFromPreview(ctx, &store.Post{Kind: store.KindPromo, ScheduledAt: now.Add(time.Hour), Body: "x", PromoAngle: "utm"}, false); err == nil {
 		t.Fatal("promo from preview accepted with the series off")
+	}
+}
+
+func writeImages(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("img"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestEachPostGetsItsOwnImage(t *testing.T) {
+	ctx := context.Background()
+	loc, _ := time.LoadLocation("Asia/Colombo")
+	now := time.Date(2026, 12, 2, 6, 0, 0, 0, loc)
+	b, _, _ := newTestBot(t, config.ModeReview, &now)
+	writeImages(t, b.Cfg.ImagesDir, "utm1.jpg", "utm2.jpg", "qr.jpg", "a2.jpg")
+	b.Promo = testPromo()
+	b.Promo.Angles[0].Images = []string{"utm1.jpg", "utm2.jpg"}
+	b.Promo.Angles[1].Images = []string{"qr.jpg"}
+
+	var got []string
+	for i, angle := range []string{"utm", "qr", "utm", "utm"} {
+		p, err := b.AddManual(ctx, store.KindPromo, angle, now.Add(time.Duration(i+1)*time.Hour), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, p.ImageFile)
+	}
+	// Different angles: different covers. Same angle: never-used first, then least recently used.
+	if strings.Join(got, ",") != "utm1.jpg,qr.jpg,utm2.jpg,utm1.jpg" {
+		t.Fatalf("promo images %v", got)
+	}
+
+	// A project with extra covers: a second post about it uses the next one.
+	b.Projects[0].Images = []string{"a2.jpg"}
+	var proj []string
+	for i := 0; i < 2; i++ {
+		p, err := b.AddManual(ctx, store.KindProject, "a", now.Add(time.Duration(10+i)*time.Hour), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proj = append(proj, p.ImageFile)
+	}
+	if strings.Join(proj, ",") != "a.jpg,a2.jpg" {
+		t.Fatalf("project images %v", proj)
+	}
+
+	// Add to queue from a preview keeps the shown image only if it belongs to that angle.
+	keep := &store.Post{Kind: store.KindPromo, ScheduledAt: now.Add(20 * time.Hour), Body: "x", PromoAngle: "utm", ImageFile: "utm2.jpg"}
+	if err := b.AddFromPreview(ctx, keep, false); err != nil || keep.ImageFile != "utm2.jpg" {
+		t.Fatalf("preview image not kept: %q %v", keep.ImageFile, err)
+	}
+	other := &store.Post{Kind: store.KindPromo, ScheduledAt: now.Add(21 * time.Hour), Body: "x", PromoAngle: "utm", ImageFile: "qr.jpg"}
+	if err := b.AddFromPreview(ctx, other, false); err != nil || other.ImageFile == "qr.jpg" {
+		t.Fatalf("image from another angle accepted: %q %v", other.ImageFile, err)
 	}
 }

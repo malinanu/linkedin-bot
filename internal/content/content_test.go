@@ -72,8 +72,10 @@ func TestLoadShippedProjects(t *testing.T) {
 			continue
 		}
 		// A missing cover would make the bot fail to draft that project's post.
-		if _, err := os.Stat(filepath.Join("../../data/images", p.Image)); err != nil {
-			t.Errorf("%s: image %s not found in data/images", p.ID, p.Image)
+		for _, img := range p.AllImages() {
+			if _, err := os.Stat(filepath.Join("../../data/images", img)); err != nil {
+				t.Errorf("%s: image %s not found in data/images", p.ID, img)
+			}
 		}
 	}
 }
@@ -91,6 +93,13 @@ func TestLoadShippedPromo(t *testing.T) {
 			t.Errorf("angle %s has no facts", a.ID)
 		}
 	}
+	for _, a := range p.Angles {
+		for _, img := range a.AllImages(p.Product) {
+			if _, err := os.Stat(filepath.Join("../../data/images", img)); err != nil {
+				t.Errorf("angle %s: image %s not found in data/images", a.ID, img)
+			}
+		}
+	}
 	if missing, err := LoadPromo("../../data/nope.json"); missing != nil || err != nil {
 		t.Fatalf("missing promo.json should turn the series off, got %v %v", missing, err)
 	}
@@ -106,5 +115,25 @@ func TestPromoPostRejectsURLs(t *testing.T) {
 	w = &Writer{LLM: scriptLLM{`{"text":"Which campaign worked?","hashtags":["Marketing","UTM","SaaS"]}`}}
 	if d, err := w.PromoPost(context.Background(), prod, angle); err != nil || len(d.Hashtags) != 3 {
 		t.Fatalf("d=%+v err=%v", d, err)
+	}
+}
+
+func TestImageLists(t *testing.T) {
+	p := Project{Image: "a.jpg", Images: []string{"b.jpg", "a.jpg", " ", "c.jpg"}}
+	if got := strings.Join(p.AllImages(), ","); got != "a.jpg,b.jpg,c.jpg" {
+		t.Fatalf("project images %s", got)
+	}
+	prod := PromoProduct{Image: "product.jpg"}
+	if got := (PromoAngle{}).AllImages(prod); len(got) != 1 || got[0] != "product.jpg" {
+		t.Fatalf("angle without images should use the product image, got %v", got)
+	}
+	if got := (PromoAngle{Images: []string{"x.jpg"}}).AllImages(prod); len(got) != 1 || got[0] != "x.jpg" {
+		t.Fatalf("angle images %v", got)
+	}
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "p.json")
+	os.WriteFile(bad, []byte(`[{"id":"x","name":"X","description":"d","image":"a.jpg","images":["../secret.jpg"]}]`), 0o644)
+	if _, err := LoadProjects(bad); err == nil {
+		t.Fatal("image path with .. accepted")
 	}
 }

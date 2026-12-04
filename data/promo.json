@@ -19,6 +19,7 @@
   "angles": [
     {
       "id": "utm-campaigns",
+      "images": ["promo-utm-campaigns.jpg"],
       "audience": "marketers and agencies",
       "angle": "Knowing which campaign, post or channel actually drove the clicks, instead of guessing.",
       "facts": [
@@ -28,6 +29,7 @@
     },
     {
       "id": "branded-domains",
+      "images": ["promo-branded-domains.jpg"],
       "audience": "marketers and agencies",
       "angle": "Branded short links on your own domain look trustworthy and keep your brand in every share, unlike random generic short links.",
       "facts": [
@@ -37,6 +39,7 @@
     },
     {
       "id": "expiring-links",
+      "images": ["promo-expiring-links.jpg"],
       "audience": "marketers and agencies",
       "angle": "Limited-time offers and private previews: links that stop working when the offer ends, or need a password.",
       "facts": [
@@ -46,6 +49,7 @@
     },
     {
       "id": "qr-print",
+      "images": ["promo-qr-print.jpg"],
       "audience": "small businesses",
       "angle": "QR codes on menus, flyers, posters and packaging, and finally seeing whether anyone scans them.",
       "facts": [
@@ -55,6 +59,7 @@
     },
     {
       "id": "digital-vcard",
+      "images": ["promo-digital-vcard.jpg"],
       "audience": "small businesses",
       "angle": "A digital vCard instead of a stack of paper business cards: one link or QR code with your contact details.",
       "facts": [
@@ -64,6 +69,7 @@
     },
     {
       "id": "link-safety",
+      "images": ["promo-link-safety.jpg"],
       "audience": "small businesses and marketers",
       "angle": "Short links are a common way to hide scam and malware links; how a link platform should protect the people who click.",
       "facts": [
@@ -73,6 +79,7 @@
     },
     {
       "id": "bio-page",
+      "images": ["promo-bio-page.jpg"],
       "audience": "creators",
       "angle": "One link in your bio that holds everything: your latest video, shop, booking page and socials.",
       "facts": [
@@ -82,6 +89,7 @@
     },
     {
       "id": "creator-socials",
+      "images": ["promo-creator-socials.jpg"],
       "audience": "creators",
       "angle": "Posting the same link on several platforms and seeing which platform actually sends people.",
       "facts": [
@@ -91,6 +99,7 @@
     },
     {
       "id": "why-i-built-it",
+      "images": ["promo-why-i-built-it.jpg"],
       "audience": "founders and builders",
       "angle": "Why I built my own link platform as a solo founder, and what it does today.",
       "facts": [
